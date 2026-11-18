@@ -43,8 +43,9 @@ jobs:
 A push to `dev` builds `ghcr.io/epfl-enac/epfl-luts/app-test:<sha>`, scans
 it, and updates `epfl-luts/app-test/overlays/dev` in enack8s-app-config;
 `test` and `stage` do the same for their overlay; a tag `v1.2.3` updates
-`prod`. `CD_TOKEN` comes from ENAC-IT with the hosting agreement (already an
-org secret for EPFL-ENAC repositories).
+`prod`. `CD_TOKEN` is already an org secret for EPFL-ENAC repositories. For
+another organization, ENAC-IT creates one with the hosting agreement:
+[Create or Renew a CD Token](https://enac-it-wiki.epfl.ch/CD%20Token/).
 
 Several images, other registries, private dependencies, build args, image
 reuse, a Helm chart: [docs/deploy.md](docs/deploy.md).
