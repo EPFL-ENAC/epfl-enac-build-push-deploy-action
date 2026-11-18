@@ -32,7 +32,7 @@ Secrets:
 
 | Secret | | |
 | --- | --- | --- |
-| `token` | required | dispatches to the Argo repos. `CD_TOKEN` is an org secret for EPFL-ENAC repositories; other orgs get it from ENAC-IT with the hosting agreement |
+| `token` | required | dispatches to the Argo repos. `CD_TOKEN` is an org secret for EPFL-ENAC repositories; other orgs get it from ENAC-IT with the hosting agreement ([how to create or renew it](https://enac-it-wiki.epfl.ch/CD%20Token/)) |
 | `private_key` | | SSH key passed as the `SSH_PRIVATE_KEY` build arg. See [Private dependencies](#private-dependencies) |
 | `registry_token`, `registry_token_2` | | credentials of the first and second non-ghcr registry |
 
