@@ -35,7 +35,7 @@ Secrets:
 | `token` | required | dispatches to the Argo repos. `CD_TOKEN` is an org secret for EPFL-ENAC repositories; other orgs get it from ENAC-IT with the hosting agreement |
 | `private_key` | | SSH key passed as the `SSH_PRIVATE_KEY` build arg. See [Private dependencies](#private-dependencies) |
 | `registry_token`, `registry_token_2` | | credentials of the first and second non-ghcr registry |
-| `lfs_username`, `lfs_password` | | basic auth for the LFS server named in `.lfsconfig` (e.g. ENAC-IT's). See [LFS and submodules](#lfs-and-submodules) |
+| `lfs_username`, `lfs_password` | | basic auth for the LFS server named in `.lfsconfig` (e.g. ENAC-IT's), not needed with `id-token: write`. See [LFS and submodules](#lfs-and-submodules) |
 
 What a push deploys: `dev`, `test` and `stage` update the overlay of the
 same name; a tag `v1.2.3` updates `prod`; any other branch builds and pushes
@@ -270,11 +270,33 @@ depends on the repository's `.lfsconfig`:
 | `.lfsconfig` | LFS store | Secrets |
 | --- | --- | --- |
 | none | **GitHub's** LFS store (`github.com/<repo>.git/info/lfs`) | none: checkout's token |
-| `url = "https://enac-it-git-lfs.epfl.ch/api/<org>/<repo>"` | **ENAC-IT's** [Git LFS server](https://github.com/EPFL-ENAC/wiki/blob/main/Wiki/Git%20LFS%20server%20%40ENAC-IT.md) | `lfs_username`, `lfs_password` |
+| `url = "https://enac-it-git-lfs.epfl.ch/api/<org>/<repo>"` | **ENAC-IT's** [Git LFS server](https://github.com/EPFL-ENAC/wiki/blob/main/Wiki/Git%20LFS%20server%20%40ENAC-IT.md) | none with `id-token: write`, else `lfs_username`, `lfs_password` |
 
-ENAC-IT's server lets GitHub runners in only with its full-access token
-(`AUTH_USERNAME` / `AUTH_PASSWORD`, Infisical `epfl-enac/git-lfs`), which the
-EPFL-ENAC org holds as secrets:
+For ENAC-IT's server, grant `id-token: write` to the calling job. The build
+job then asks GitHub for a token that says which repository and ref the run
+belongs to (OIDC), and the server accepts it for that repository's files. No
+secret is needed:
+
+```yml
+jobs:
+  deploy:
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: EPFL-ENAC/epfl-enac-build-push-deploy-action/.github/workflows/deploy.yml@v4.3.0
+    with:
+      lfs: true
+```
+
+The token lives 5 minutes. It covers the pull and a `build_args_script` that
+reuses the LFS header immediately after. To read the files of another
+repository, ENAC-IT must add a read grant on the server (`OIDC_READ_GRANTS`
+of [enac-lfs-proxy](https://github.com/EPFL-ENAC/enac-lfs-proxy)).
+
+The older way is the server's full-access token (`AUTH_USERNAME` /
+`AUTH_PASSWORD`, Infisical `epfl-enac/git-lfs`) as secrets. When you pass
+them, the job uses them and ignores the OIDC token:
 
 ```yml
     secrets:
@@ -285,7 +307,7 @@ EPFL-ENAC org holds as secrets:
       lfs: true
 ```
 
-Without them the job stops with an error naming the server. git-lfs talks
+Without either, the job stops with an error naming the server. git-lfs talks
 HTTP/1.1 to a self-hosted server. ENAC-IT's load balancer, HTTP/2 by default,
 closes an HTTP/2 connection after about 1,000 frames from the client. git-lfs's
 Go client sends a flow-control frame every ~4 KB, so over HTTP/2 its downloads
