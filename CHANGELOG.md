@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `deploy.yml` pulls from a self-hosted Git LFS server without a secret. When the calling job grants `id-token: write`, the build job asks GitHub for an OIDC token with the audience `enac-lfs` and sends it as the LFS password. ENAC-IT's server (enac-lfs-proxy) accepts it for the files of the calling repository. The `lfs_username` / `lfs_password` secrets still work, and win when both are present.
+
+### Changed
+
+- The build job of `deploy.yml` no longer sets its own `permissions`. It takes those of the calling job, because a fixed list with `id-token: write` fails every caller that does not grant it. A caller that grants more than `contents: read` and `packages: write` now passes the extra permissions to the build job.
+
 ## [4.2.0] - 2026-11-18
 
 ### Added
