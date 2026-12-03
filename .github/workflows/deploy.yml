@@ -150,7 +150,8 @@ on:
         required: false
       lfs_username:
         # basic auth for a self-hosted LFS server set in .lfsconfig, e.g.
-        # enac-it-git-lfs.epfl.ch (its full-access AUTH_USERNAME / AUTH_PASSWORD)
+        # enac-it-git-lfs.epfl.ch (its full-access AUTH_USERNAME / AUTH_PASSWORD).
+        # Not needed when the calling job grants `id-token: write`.
         required: false
       lfs_password:
         required: false
@@ -359,15 +360,28 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJson(needs.define-matrix.outputs.build_matrix) }}
-    permissions:
-      contents: read
-      packages: write
+    # No `permissions` here: the job takes those of the caller's job (at least
+    # `contents: read` and `packages: write`). A fixed list could not hold
+    # `id-token: write`, which fails every caller that does not grant it.
     steps:
       - name: Checkout repository
         if: ${{ !matrix.reuse }}
         uses: actions/checkout@v7
         with:
           submodules: ${{ inputs.submodules }}
+
+      # A token GitHub signs for this run (OIDC), which ENAC-IT's LFS server accepts
+      # in place of a secret. Only when the caller's job grants `id-token: write`.
+      # It lives 5 minutes: enough for the pull below and for a build_args_script
+      # that reuses the header.
+      - name: Get an LFS token
+        id: lfs-token
+        if: ${{ !matrix.reuse && inputs.lfs }}
+        uses: actions/github-script@v8
+        with:
+          script: |
+            if (!process.env.ACTIONS_ID_TOKEN_REQUEST_URL) return
+            core.setOutput('token', await core.getIDToken('enac-lfs'))
 
       # Not checkout's own `lfs`: it fetches before the working tree exists, so it
       # never reads .lfsconfig and only reaches GitHub's LFS store.
@@ -376,12 +390,18 @@ jobs:
         env:
           LFS_USERNAME: ${{ secrets.lfs_username }}
           LFS_PASSWORD: ${{ secrets.lfs_password }}
+          LFS_TOKEN: ${{ steps.lfs-token.outputs.token }}
         run: |
           git lfs install --local
           url=$(git config --file .lfsconfig --get lfs.url || true)
           if [ -n "$url" ]; then
+            # The secrets win, so a caller can grant id-token before it drops them.
             if [ -z "$LFS_USERNAME" ] || [ -z "$LFS_PASSWORD" ]; then
-              echo "::error::.lfsconfig points to $url: pass the lfs_username and lfs_password secrets"
+              LFS_USERNAME=git
+              LFS_PASSWORD=$LFS_TOKEN
+            fi
+            if [ -z "$LFS_PASSWORD" ]; then
+              echo "::error::.lfsconfig points to $url: grant 'id-token: write' to the calling job, or pass the lfs_username and lfs_password secrets"
               exit 1
             fi
             host=$(printf '%s' "$url" | sed -E 's#^(https?://[^/]+).*#\1#')
