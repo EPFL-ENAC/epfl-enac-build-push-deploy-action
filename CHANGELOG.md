@@ -9,11 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `deploy.yml` pulls from a self-hosted Git LFS server without a secret. When the calling job grants `id-token: write`, the build job asks GitHub for an OIDC token with the audience `enac-lfs` and sends it as the LFS password. ENAC-IT's server (enac-lfs-proxy) accepts it for the files of the calling repository. The `lfs_username` / `lfs_password` secrets still work, and win when both are present.
+- `deploy.yml` pulls from ENAC-IT's Git LFS server without a secret. The calling job grants `id-token: write`. The build job then asks GitHub for a token with the audience `enac-lfs` (OIDC) and sends it as the LFS password. The server (enac-lfs-proxy) accepts it to read every LFS repository of the caller's organization, and to write the caller's own repository from `main`, `dev` or `stage`.
 
 ### Changed
 
-- The build job of `deploy.yml` no longer sets its own `permissions`. It takes those of the calling job, because a fixed list with `id-token: write` fails every caller that does not grant it. A caller that grants more than `contents: read` and `packages: write` now passes the extra permissions to the build job.
+- The build job of `deploy.yml` no longer sets its own `permissions`. It takes those of the calling job, because a fixed list with `id-token: write` fails every caller that does not grant it. A caller that grants only `contents: read` and `packages: write` gets the same as before. A caller that grants more, or sets no `permissions`, now passes that to the build job.
+
+### Removed
+
+- The `lfs_username` and `lfs_password` secrets of `deploy.yml`. They held the full-access token of ENAC-IT's LFS server, which can read and write every repository. A caller that still passes them gets an error from GitHub at start: remove them and grant `id-token: write`. Only eesd-modern-masonry-walls-db passed them, and EPFL-ENAC/eesd-modern-masonry-walls-db#127 moves it to the token.
 
 ## [4.2.0] - 2026-11-18
 
