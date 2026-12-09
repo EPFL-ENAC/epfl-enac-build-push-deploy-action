@@ -49,6 +49,11 @@ org secret for EPFL-ENAC repositories).
 Several images, other registries, private dependencies, build args, image
 reuse, a Helm chart: [docs/deploy.md](docs/deploy.md).
 
+Large files in Git LFS: add `lfs: true`. For ENAC-IT's LFS server (a
+`.lfsconfig` that points to `enac-it-git-lfs.epfl.ch`), also grant
+`id-token: write` to the job. No LFS secret is needed:
+[LFS and submodules](docs/deploy.md#lfs-and-submodules).
+
 ## Documentation map
 
 | Read this | When |

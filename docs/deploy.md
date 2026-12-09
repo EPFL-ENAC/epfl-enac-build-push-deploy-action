@@ -290,9 +290,11 @@ jobs:
 ```
 
 The token lives 5 minutes. It covers the pull and a `build_args_script` that
-reuses the LFS header immediately after. To read the files of another
-repository, ENAC-IT must add a read grant on the server (`OIDC_READ_GRANTS`
-of [enac-lfs-proxy](https://github.com/EPFL-ENAC/enac-lfs-proxy)).
+reuses the LFS header immediately after. With this token, the job writes the
+LFS files of its own repository from `main`, `dev` or `stage`. It reads the
+LFS files of every repository of the same organization, so a site can pull
+the photos of its data repository. The rules are in
+[enac-lfs-proxy](https://github.com/EPFL-ENAC/enac-lfs-proxy#-tokens-oidc).
 
 The older way is the server's full-access token (`AUTH_USERNAME` /
 `AUTH_PASSWORD`, Infisical `epfl-enac/git-lfs`) as secrets. When you pass
