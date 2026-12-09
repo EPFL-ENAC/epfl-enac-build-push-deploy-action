@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0] - 2026-12-09
+
 ### Added
 
 - `deploy.yml` pulls from ENAC-IT's Git LFS server without a secret. The calling job grants `id-token: write`. The build job then asks GitHub for a token with the audience `enac-lfs` (OIDC) and sends it as the LFS password. The server (enac-lfs-proxy) accepts it to read every LFS repository of the caller's organization, and to write the caller's own repository from `main`, `dev` or `stage`.
