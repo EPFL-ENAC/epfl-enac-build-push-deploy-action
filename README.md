@@ -80,3 +80,8 @@ v4.0.0 changes only `registry-scan.yml`: findings become code scanning
 alerts, and its callers replace `issues: write` with
 `security-events: write` and `actions: read`. Callers of `deploy.yml`
 and `mirror-to-gitlab.yml` bump the tag with no other change.
+
+v4.3.0 is the one minor version that removes inputs: the `lfs_username`
+and `lfs_password` secrets of `deploy.yml`. A caller that passes them
+removes them and grants `id-token: write` to its job. See
+[CHANGELOG.md](CHANGELOG.md).

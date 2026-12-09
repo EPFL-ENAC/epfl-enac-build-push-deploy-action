@@ -35,7 +35,6 @@ Secrets:
 | `token` | required | dispatches to the Argo repos. `CD_TOKEN` is an org secret for EPFL-ENAC repositories; other orgs get it from ENAC-IT with the hosting agreement |
 | `private_key` | | SSH key passed as the `SSH_PRIVATE_KEY` build arg. See [Private dependencies](#private-dependencies) |
 | `registry_token`, `registry_token_2` | | credentials of the first and second non-ghcr registry |
-| `lfs_username`, `lfs_password` | | basic auth for the LFS server named in `.lfsconfig` (e.g. ENAC-IT's), not needed with `id-token: write`. See [LFS and submodules](#lfs-and-submodules) |
 
 What a push deploys: `dev`, `test` and `stage` update the overlay of the
 same name; a tag `v1.2.3` updates `prod`; any other branch builds and pushes
@@ -270,12 +269,11 @@ depends on the repository's `.lfsconfig`:
 | `.lfsconfig` | LFS store | Secrets |
 | --- | --- | --- |
 | none | **GitHub's** LFS store (`github.com/<repo>.git/info/lfs`) | none: checkout's token |
-| `url = "https://enac-it-git-lfs.epfl.ch/api/<org>/<repo>"` | **ENAC-IT's** [Git LFS server](https://github.com/EPFL-ENAC/wiki/blob/main/Wiki/Git%20LFS%20server%20%40ENAC-IT.md) | none with `id-token: write`, else `lfs_username`, `lfs_password` |
+| `url = "https://enac-it-git-lfs.epfl.ch/api/<org>/<repo>"` | **ENAC-IT's** [Git LFS server](https://enac-it-wiki.epfl.ch/Git%20LFS%20server%20%40ENAC-IT/) | none: grant `id-token: write` to the calling job |
 
 For ENAC-IT's server, grant `id-token: write` to the calling job. The build
 job then asks GitHub for a token that says which repository and ref the run
-belongs to (OIDC), and the server accepts it for that repository's files. No
-secret is needed:
+belongs to (OIDC), and sends it to the server. No secret is needed:
 
 ```yml
 jobs:
@@ -296,20 +294,8 @@ LFS files of every repository of the same organization, so a site can pull
 the photos of its data repository. The rules are in
 [enac-lfs-proxy](https://github.com/EPFL-ENAC/enac-lfs-proxy#-tokens-oidc).
 
-The older way is the server's full-access token (`AUTH_USERNAME` /
-`AUTH_PASSWORD`, Infisical `epfl-enac/git-lfs`) as secrets. When you pass
-them, the job uses them and ignores the OIDC token:
-
-```yml
-    secrets:
-      token: ${{ secrets.CD_TOKEN }}
-      lfs_username: ${{ secrets.GIT_LFS_AUTH_USERNAME }}
-      lfs_password: ${{ secrets.GIT_LFS_AUTH_PASSWORD }}
-    with:
-      lfs: true
-```
-
-Without either, the job stops with an error naming the server. git-lfs talks
+Without `id-token: write`, the job stops with an error naming the server.
+A fork pull request gets no token. git-lfs talks
 HTTP/1.1 to a self-hosted server. ENAC-IT's load balancer, HTTP/2 by default,
 closes an HTTP/2 connection after about 1,000 frames from the client. git-lfs's
 Go client sends a flow-control frame every ~4 KB, so over HTTP/2 its downloads
@@ -334,8 +320,8 @@ we settle on one, this is the range in use, from build time to by hand:
 | How the files reach users | Example | LFS store | How |
 | --- | --- | --- | --- |
 | **In the image**, pulled at build | [hobel-iaqdb](https://github.com/EPFL-ENAC/hobel-iaqdb) | GitHub's | `lfs: true`, no `.lfsconfig` |
-| **In the image**, pulled at build | [eesd-modern-masonry-walls-db](https://github.com/EPFL-ENAC/eesd-modern-masonry-walls-db) (specimen photos, served by nginx) | ENAC-IT's | `lfs: true` + `lfs_username` / `lfs_password` |
-| **At runtime**, by the app | [eesd-mmsdb](https://github.com/EPFL-ENAC/eesd-mmsdb) | ENAC-IT's | the deploy skips LFS (`GIT_LFS_SKIP_SMUDGE: 1`); the backend downloads objects with `LFS_USERNAME` / `LFS_PASSWORD` (`backend/api/config.py`) |
+| **In the image**, pulled at build | [eesd-modern-masonry-walls-db](https://github.com/EPFL-ENAC/eesd-modern-masonry-walls-db) (specimen photos, served by nginx) | ENAC-IT's | `lfs: true` + `id-token: write` |
+| **At runtime**, by the app | [eesd-mmsdb](https://github.com/EPFL-ENAC/eesd-mmsdb) | ENAC-IT's | the deploy skips LFS (`GIT_LFS_SKIP_SMUDGE: 1`); the backend downloads objects with `LFS_USERNAME` / `LFS_PASSWORD` (`backend/api/config.py`). An app that reads at runtime can use the read-only Keycloak client `lfs:EPFL-ENAC` instead: see the [wiki](https://enac-it-wiki.epfl.ch/Git%20LFS%20server%20%40ENAC-IT/) |
 | **On S3**, uploaded by hand | [sxl-recrete-atlas](https://github.com/EPFL-ENAC/sxl-recrete-atlas) | ENAC-IT's | `make cdn` pushes `public/images` (with WebP versions) to an `s3.epfl.ch` bucket with `s3cmd`; the image carries none |
 | **Not served**: LFS holds inputs only | [bluecity-viz](https://github.com/EPFL-ENAC/bluecity-viz) (processing data; the data it ships are plain git files), backup-gbdi (an archive, no CI) | ENAC-IT's | no `lfs` |
 

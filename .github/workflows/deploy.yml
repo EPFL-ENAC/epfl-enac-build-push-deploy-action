@@ -17,7 +17,7 @@ on:
         type: string
       lfs:
         # `git lfs pull` after checkout, from GitHub's LFS store or from the server
-        # named in .lfsconfig (then pass the lfs_username / lfs_password secrets)
+        # named in .lfsconfig (then grant `id-token: write` to the calling job)
         required: false
         type: boolean
         default: false
@@ -147,13 +147,6 @@ on:
       registry_token:
         required: false
       registry_token_2:
-        required: false
-      lfs_username:
-        # basic auth for a self-hosted LFS server set in .lfsconfig, e.g.
-        # enac-it-git-lfs.epfl.ch (its full-access AUTH_USERNAME / AUTH_PASSWORD).
-        # Not needed when the calling job grants `id-token: write`.
-        required: false
-      lfs_password:
         required: false
 
 env:
@@ -388,24 +381,17 @@ jobs:
       - name: Pull Git LFS files
         if: ${{ !matrix.reuse && inputs.lfs }}
         env:
-          LFS_USERNAME: ${{ secrets.lfs_username }}
-          LFS_PASSWORD: ${{ secrets.lfs_password }}
           LFS_TOKEN: ${{ steps.lfs-token.outputs.token }}
         run: |
           git lfs install --local
           url=$(git config --file .lfsconfig --get lfs.url || true)
           if [ -n "$url" ]; then
-            # The secrets win, so a caller can grant id-token before it drops them.
-            if [ -z "$LFS_USERNAME" ] || [ -z "$LFS_PASSWORD" ]; then
-              LFS_USERNAME=git
-              LFS_PASSWORD=$LFS_TOKEN
-            fi
-            if [ -z "$LFS_PASSWORD" ]; then
-              echo "::error::.lfsconfig points to $url: grant 'id-token: write' to the calling job, or pass the lfs_username and lfs_password secrets"
+            if [ -z "$LFS_TOKEN" ]; then
+              echo "::error::.lfsconfig points to $url: grant 'id-token: write' to the calling job"
               exit 1
             fi
             host=$(printf '%s' "$url" | sed -E 's#^(https?://[^/]+).*#\1#')
-            auth=$(printf '%s:%s' "$LFS_USERNAME" "$LFS_PASSWORD" | base64 -w0)
+            auth=$(printf 'git:%s' "$LFS_TOKEN" | base64 -w0)
             echo "::add-mask::$auth"
             # "Basic" capitalised: ENAC-IT's LFS proxy rejects checkout's lowercase "basic".
             git config --local "http.$host/.extraheader" "Authorization: Basic $auth"
