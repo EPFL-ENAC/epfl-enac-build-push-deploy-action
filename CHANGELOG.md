@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-This section is the content of 5.0.0. Callers: read [Upgrading to v5](docs/migrating-to-v5.md).
+## [5.0.0] - 2026-12-14
+
+Callers: read [Upgrading to v5](docs/migrating-to-v5.md).
 
 ### Changed
 
