@@ -19,7 +19,7 @@ Install the setup command one time. It needs
 [uv](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```bash
-uv tool install git+https://github.com/EPFL-ENAC/epfl-enac-build-push-deploy-action
+uv tool install git+https://gitlab.epfl.ch/EPFL-ENAC/setup-enac-ci
 ```
 
 Then run it from the root of your repository:
@@ -38,7 +38,8 @@ on GitHub and for a repository on gitlab.epfl.ch:
 | GitHub | `deploy.yml`, `registry-scan.yml` (weekly scan of the deployed images) and `dependabot.yml` |
 | gitlab.epfl.ch | `.gitlab-ci.yml`, with the [build-push-deploy](https://gitlab.epfl.ch/EPFL-ENAC/build-push-deploy) component |
 
-The flags and the questions are in [docs/setup.md](docs/setup.md).
+The command lives in its own repository. Its flags and its questions are in the
+[README of setup-enac-ci](https://gitlab.epfl.ch/EPFL-ENAC/setup-enac-ci#readme).
 
 To write the file by hand: a `Dockerfile` at the root of your repository,
 and this file as `.github/workflows/deploy.yml`:
@@ -57,7 +58,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: EPFL-ENAC/epfl-enac-build-push-deploy-action/.github/workflows/deploy.yml@v5.2.0
+    uses: EPFL-ENAC/epfl-enac-build-push-deploy-action/.github/workflows/deploy.yml@v5.2.1
     secrets:
       token: ${{ secrets.CD_TOKEN }}
     with:
@@ -90,7 +91,7 @@ Large files in Git LFS: add `lfs: true`. For ENAC-IT's LFS server (a
 
 | Read this | When |
 | --- | --- |
-| [setup-enac-ci](docs/setup.md) | writing the pipeline files of a new repository with one command, on GitHub or GitLab |
+| [setup-enac-ci](https://gitlab.epfl.ch/EPFL-ENAC/setup-enac-ci#readme) | writing the pipeline files of a new repository with one command, on GitHub or GitLab |
 | [deploy.yml reference](docs/deploy.md) | inputs, secrets, multi-image, multi-registry, build args, reuse, scan, chart |
 | [Upgrading to v5](docs/migrating-to-v5.md) | moving a caller from v4 to v5: the scan and image reuse are on by default |
 | [update-manifest](docs/update-manifest.md) | what the Argo repos receive, what the receiver does, compatibility guarantees |
@@ -104,7 +105,7 @@ Large files in Git LFS: add `lfs: true`. For ENAC-IT's LFS server (a
 
 ## Versions and compatibility
 
-Pin a tag (`@v5.2.0`); see [CHANGELOG.md](CHANGELOG.md). Minor versions
+Pin a tag (`@v5.2.1`); see [CHANGELOG.md](CHANGELOG.md). Minor versions
 add inputs and never change what an existing call does. A change of a
 default is a major version. The manifest
 payload is stable since v3.0, and the Argo repos accept every past form of
