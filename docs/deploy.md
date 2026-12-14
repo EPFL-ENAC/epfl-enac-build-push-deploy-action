@@ -66,7 +66,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: EPFL-ENAC/epfl-enac-build-push-deploy-action/.github/workflows/deploy.yml@v5.1.0
+    uses: EPFL-ENAC/epfl-enac-build-push-deploy-action/.github/workflows/deploy.yml@v5.2.0
     secrets:
       token: ${{ secrets.CD_TOKEN }}
     with:
@@ -343,7 +343,7 @@ jobs:
       contents: read
       packages: write
       id-token: write
-    uses: EPFL-ENAC/epfl-enac-build-push-deploy-action/.github/workflows/deploy.yml@v5.1.0
+    uses: EPFL-ENAC/epfl-enac-build-push-deploy-action/.github/workflows/deploy.yml@v5.2.0
     with:
       lfs: true
 ```
