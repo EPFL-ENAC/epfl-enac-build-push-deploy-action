@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.2.0] - 2026-12-14
+
 ### Added
 
 - `setup-enac-ci`, an installable command: `uv tool install git+https://github.com/EPFL-ENAC/epfl-enac-build-push-deploy-action`, then `setup-enac-ci` in a repository. It replaces `scripts/init.py`. See `docs/setup.md`.

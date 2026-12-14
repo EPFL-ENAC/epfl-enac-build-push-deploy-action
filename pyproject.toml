@@ -1,6 +1,6 @@
 [project]
 name = "setup-enac-ci"
-version = "5.1.0"
+version = "5.2.0"
 description = "Set up the ENAC-IT deploy pipeline in a GitHub or GitLab repository."
 readme = "docs/setup.md"
 requires-python = ">=3.10"
