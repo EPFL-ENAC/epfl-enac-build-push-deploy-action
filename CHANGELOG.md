@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.1.0] - 2026-12-14
+
 ### Added
 
 - `scripts/init.py`, a setup script for a new caller. It reads the repository (Dockerfiles, Helm chart, Git LFS, dependency files), asks for the org and the branches, and writes `deploy.yml`, `registry-scan.yml` and `dependabot.yml`. It shows a diff and asks before it changes a file that exists. Run it with `uv run <raw URL of the script>`. `--yes --org <org>` runs it with no question. See the README quick start.
