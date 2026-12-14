@@ -20,7 +20,7 @@ From the root of your repository, run the setup script. It needs
 Python and the two libraries of the script by itself:
 
 ```bash
-uv run https://raw.githubusercontent.com/EPFL-ENAC/epfl-enac-build-push-deploy-action/v5.0.0/scripts/init.py
+uv run https://raw.githubusercontent.com/EPFL-ENAC/epfl-enac-build-push-deploy-action/v5.1.0/scripts/init.py
 ```
 
 The script reads the repository (Dockerfiles, Helm chart, Git LFS,
@@ -53,7 +53,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: EPFL-ENAC/epfl-enac-build-push-deploy-action/.github/workflows/deploy.yml@v5.0.0
+    uses: EPFL-ENAC/epfl-enac-build-push-deploy-action/.github/workflows/deploy.yml@v5.1.0
     secrets:
       token: ${{ secrets.CD_TOKEN }}
     with:
@@ -99,7 +99,7 @@ Large files in Git LFS: add `lfs: true`. For ENAC-IT's LFS server (a
 
 ## Versions and compatibility
 
-Pin a tag (`@v5.0.0`); see [CHANGELOG.md](CHANGELOG.md). Minor versions
+Pin a tag (`@v5.1.0`); see [CHANGELOG.md](CHANGELOG.md). Minor versions
 add inputs and never change what an existing call does. A change of a
 default is a major version. The manifest
 payload is stable since v3.0, and the Argo repos accept every past form of

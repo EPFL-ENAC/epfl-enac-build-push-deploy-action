@@ -13,7 +13,7 @@ Reads the repository, asks a few questions, and writes up to three files:
 
 Run it from the root of your repository:
 
-  uv run https://raw.githubusercontent.com/EPFL-ENAC/epfl-enac-build-push-deploy-action/v5.0.0/scripts/init.py
+  uv run https://raw.githubusercontent.com/EPFL-ENAC/epfl-enac-build-push-deploy-action/v5.1.0/scripts/init.py
 
 Without prompts (CI, or to script it): --yes --org <org>. See --help.
 
@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 # Bumped with the other pins by the release commit.
-REF = "@v5.0.0"
+REF = "@v5.1.0"
 ACTION = "EPFL-ENAC/epfl-enac-build-push-deploy-action"
 DOCS = f"https://github.com/{ACTION}"
 BRANCHES = ["dev", "test", "stage"]
