@@ -46,7 +46,7 @@ The scan has no option to ignore findings without a fix.
 
 ## Prepare for image reuse
 
-Make sure that these three points are correct for your repository:
+Read these points before you move the pin:
 
 - If a build reads a file outside its context, list that file in
   `build_key_paths`. An example is a version in a root `package.json`.

@@ -242,7 +242,7 @@ rebuild, for example to get a base image that was patched upstream.
   label, so its first push rebuilds it once.
 - When every image is reused and the chart is unchanged, no dispatch is
   sent. A full re-run of that workflow then deploys nothing. To deploy
-  again, re-run only the failed job, or set
+  again, re-run the failed run in the Argo repository, or set
   `reuse_unchanged_images: false` for one run.
 - The overlay must reference images by digest. The `update_manifest`
   workflows of enack8s-app-config and openshift-app-config write digests.
