@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `setup-enac-ci`, an installable command: `uv tool install git+https://github.com/EPFL-ENAC/epfl-enac-build-push-deploy-action`, then `setup-enac-ci` in a repository. It replaces `scripts/init.py`. See `docs/setup.md`.
+- `setup-enac-ci` also sets up a repository on gitlab.epfl.ch. It writes a `.gitlab-ci.yml` that includes the build-push-deploy component, with the registry choice of the wiki (Harbor public, Harbor private, ghcr) and the `main` to prod override. With more than one image, it adds `<org>/<repo>` to the registry prefix.
+- The files that `setup-enac-ci` writes pin the newest release of the same major version, read from the tags at run time.
+
+### Removed
+
+- `scripts/init.py`. The `uv run <URL>` line of v5.1.0 continues to work, because it pins the tag.
+
 ## [5.1.0] - 2026-12-14
 
 ### Added

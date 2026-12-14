@@ -2,10 +2,10 @@ name: test
 
 "on":
   pull_request:
-    paths: ["scripts/**", "README.md", ".github/workflows/test.yml", ".github/workflows/deploy.yml"]
+    paths: ["scripts/**", "src/**", "tests/**", "pyproject.toml", "README.md", ".github/workflows/test.yml", ".github/workflows/deploy.yml"]
   push:
     branches: [main]
-    paths: ["scripts/**", "README.md", ".github/workflows/test.yml", ".github/workflows/deploy.yml"]
+    paths: ["scripts/**", "src/**", "tests/**", "pyproject.toml", "README.md", ".github/workflows/test.yml", ".github/workflows/deploy.yml"]
 
 permissions:
   contents: read
@@ -16,5 +16,5 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # ubuntu-latest ships jq and yq v4, the scripts' only dependencies;
-      # runs test-update-manifest.sh, test-chart-version.sh and test_init.py
+      # runs test-update-manifest.sh, test-chart-version.sh and tests/test_setup.py
       - run: make test

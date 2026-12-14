@@ -15,26 +15,30 @@ digests. Works for EPFL-ENAC repositories and for other organizations'.
 
 ## Quick start
 
-From the root of your repository, run the setup script. It needs
-[uv](https://docs.astral.sh/uv/getting-started/installation/), which gets
-Python and the two libraries of the script by itself:
+Install the setup command one time. It needs
+[uv](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```bash
-uv run https://raw.githubusercontent.com/EPFL-ENAC/epfl-enac-build-push-deploy-action/v5.1.0/scripts/init.py
+uv tool install git+https://github.com/EPFL-ENAC/epfl-enac-build-push-deploy-action
 ```
 
-The script reads the repository (Dockerfiles, Helm chart, Git LFS,
+Then run it from the root of your repository:
+
+```bash
+setup-enac-ci
+```
+
+The command reads the repository (Dockerfiles, Helm chart, Git LFS,
 dependency files) and asks for your org and the branches that deploy. It
-then shows each file and writes it after you confirm:
+shows each file and writes it after you confirm. It works for a repository
+on GitHub and for a repository on gitlab.epfl.ch:
 
-| File | What it does |
+| Repository on | Files |
 | --- | --- |
-| `.github/workflows/deploy.yml` | builds, scans, pushes and deploys on every push |
-| `.github/workflows/registry-scan.yml` | scans the deployed images every week |
-| `.github/dependabot.yml` | opens weekly pull requests for updates, also for new releases of these workflows |
+| GitHub | `deploy.yml`, `registry-scan.yml` (weekly scan of the deployed images) and `dependabot.yml` |
+| gitlab.epfl.ch | `.gitlab-ci.yml`, with the [build-push-deploy](https://gitlab.epfl.ch/EPFL-ENAC/build-push-deploy) component |
 
-It does not overwrite a file without a diff and a question. To run it with
-no question, add `--yes --org <org>`. `--help` lists the other flags.
+The flags and the questions are in [docs/setup.md](docs/setup.md).
 
 To write the file by hand: a `Dockerfile` at the root of your repository,
 and this file as `.github/workflows/deploy.yml`:
@@ -86,6 +90,7 @@ Large files in Git LFS: add `lfs: true`. For ENAC-IT's LFS server (a
 
 | Read this | When |
 | --- | --- |
+| [setup-enac-ci](docs/setup.md) | writing the pipeline files of a new repository with one command, on GitHub or GitLab |
 | [deploy.yml reference](docs/deploy.md) | inputs, secrets, multi-image, multi-registry, build args, reuse, scan, chart |
 | [Upgrading to v5](docs/migrating-to-v5.md) | moving a caller from v4 to v5: the scan and image reuse are on by default |
 | [update-manifest](docs/update-manifest.md) | what the Argo repos receive, what the receiver does, compatibility guarantees |
