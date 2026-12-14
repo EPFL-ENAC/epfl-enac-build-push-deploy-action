@@ -187,7 +187,7 @@ class Detect(unittest.TestCase):
     def test_remotes(self):
         for remote, want in (
             (GITLAB, ("gitlab", "epfl-enac", "app-test")),
-            ("https://gitlab.epfl.ch/EPFL-ENAC/sub/group/site.git", ("gitlab", "group", "site")),
+            ("https://gitlab.epfl.ch/EPFL-ENAC/sub/group/site.git", ("gitlab", "epfl-enac", "site")),
             ("https://github.com/Other-Org/site", ("github", "other-org", "site")),
             ("https://example.org/a/b.git", ("", "a", "b")),
         ):
