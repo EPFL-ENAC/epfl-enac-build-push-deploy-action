@@ -155,6 +155,15 @@ on:
           other registries and before the manifest update: a HIGH or
           CRITICAL finding fails the job and nothing is deployed. Set true
           to deploy without the scan.
+      scan_ignore_unfixed:
+        required: false
+        type: boolean
+        default: false
+        description: |
+          Let the scan pass on a HIGH or CRITICAL finding that has no fixed
+          version yet (Trivy --ignore-unfixed). Set true only if a scheduled
+          scan of the registry (registry-scan.yml) reports those findings:
+          without it, nothing shows them.
     secrets:
       token:
         required: true
@@ -497,11 +506,15 @@ jobs:
 
       - name: Scan image with Trivy
         if: ${{ !matrix.reuse && inputs.skip_vulnerability_scan == false }}
+        env:
+          IGNORE_UNFIXED: ${{ inputs.scan_ignore_unfixed }}
         run: |
+          unfixed=""; [ "$IGNORE_UNFIXED" != true ] || unfixed=--ignore-unfixed
           trivy image \
             --skip-version-check \
             --severity HIGH,CRITICAL \
             --exit-code 1 \
+            $unfixed \
             --input /tmp/image.tar
 
       # ---- Distribute: the same digest to every registry, in this job. A
@@ -539,11 +552,15 @@ jobs:
         if: ${{ matrix.reuse && inputs.skip_vulnerability_scan == false && inputs.rescan_reused_images }}
         # Same gate as a rebuild, with today's DB: a CVE published since the
         # image was built blocks the rollout here too.
+        env:
+          IGNORE_UNFIXED: ${{ inputs.scan_ignore_unfixed }}
         run: |
+          unfixed=""; [ "$IGNORE_UNFIXED" != true ] || unfixed=--ignore-unfixed
           trivy image \
             --skip-version-check \
             --severity HIGH,CRITICAL \
             --exit-code 1 \
+            $unfixed \
             "${{ matrix.ghcr_image }}@${{ matrix.reuse_digest }}"
 
       - name: Login to the other registries
