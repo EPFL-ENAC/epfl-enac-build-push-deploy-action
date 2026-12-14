@@ -5,7 +5,5 @@
 #
 pre-commit:
   commands:
-    yaml-lint:
-      run: |
-        prettier --write action.yml
-        yamllint action.yml
+    test:
+      run: make test
