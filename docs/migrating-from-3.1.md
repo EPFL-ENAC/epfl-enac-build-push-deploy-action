@@ -2,6 +2,9 @@
 
 Four minor releases on 17 and 18 September 2026 (3.2.0 to 3.8.0). Each step below is optional except the first, and each says what it changes on your side. Measured on co2-calculator (three build contexts, two registries): a dev deploy went from a 152s median push-to-manifest to 76 to 92s on a code commit and 35s on a commit that touches no image, with fewer Argo syncs.
 
+> Note: This page stops at v3.8.0. From v5.0.0, image reuse and the Trivy
+> scan are on by default: see [Upgrading to v5](migrating-to-v5.md).
+
 ## Step 1: bump the ref, nothing else
 
 ```yaml
@@ -74,7 +77,7 @@ The script runs once per image, in parallel. Derive stamps from the commit (`git
 
 ## Step 5 (optional): reuse unchanged images and the chart
 
-Off by default. With it on, an image whose build context did not change since the last push on the branch is re-tagged with the new sha instead of rebuilt, the chart keeps its published version when `helm/` did not change, and a push that changes neither skips the Argo dispatch entirely.
+Off by default before v5.0.0. With it on, an image whose build context did not change since the last push on the branch is re-tagged with the new sha instead of rebuilt, the chart keeps its published version when `helm/` did not change, and a push that changes neither skips the Argo dispatch entirely.
 
 ```yaml
     with:

@@ -47,8 +47,14 @@ it, and updates `epfl-luts/app-test/overlays/dev` in enack8s-app-config;
 another organization, ENAC-IT creates one with the hosting agreement:
 [Create or Renew a CD Token](https://enac-it-wiki.epfl.ch/CD%20Token/).
 
-Several images, other registries, private dependencies, build args, image
-reuse, a Helm chart: [docs/deploy.md](docs/deploy.md).
+The scan is Trivy: a HIGH or CRITICAL finding stops the deploy. See
+[Vulnerability scan](docs/deploy.md#vulnerability-scan) for what to do then.
+On the next push, an image whose directory did not change is not rebuilt:
+see [Reusing unchanged images](docs/deploy.md#reusing-unchanged-images).
+
+Several images, other registries, private dependencies, build args, a Helm
+chart: [docs/deploy.md](docs/deploy.md). A file to copy:
+[example_workflow.yml](example_workflow.yml).
 
 Large files in Git LFS: add `lfs: true`. For ENAC-IT's LFS server (a
 `.lfsconfig` that points to `enac-it-git-lfs.epfl.ch`), also grant
@@ -59,7 +65,8 @@ Large files in Git LFS: add `lfs: true`. For ENAC-IT's LFS server (a
 
 | Read this | When |
 | --- | --- |
-| [deploy.yml reference](docs/deploy.md) | inputs, secrets, multi-image, multi-registry, build args, reuse, chart |
+| [deploy.yml reference](docs/deploy.md) | inputs, secrets, multi-image, multi-registry, build args, reuse, scan, chart |
+| [Upgrading to v5](docs/migrating-to-v5.md) | moving a caller from v4 to v5: the scan and image reuse are on by default |
 | [update-manifest](docs/update-manifest.md) | what the Argo repos receive, what the receiver does, compatibility guarantees |
 | [Mirroring a branch to GitLab](docs/mirror-to-gitlab.md) | setting up `mirror-to-gitlab.yml`: deploy key, protected branch, host key |
 | [Scheduled registry scan](docs/registry-scan.md) | setting up `registry-scan.yml` |
@@ -72,10 +79,17 @@ Large files in Git LFS: add `lfs: true`. For ENAC-IT's LFS server (a
 ## Versions and compatibility
 
 Pin a tag (`@v4.3.0`); see [CHANGELOG.md](CHANGELOG.md). Minor versions
-add inputs and never change what an existing call does. The manifest
+add inputs and never change what an existing call does. A change of a
+default is a major version. The manifest
 payload is stable since v3.0, and the Argo repos accept every past form of
 it: see [Compatibility](docs/update-manifest.md#compatibility). Upgrading
 from 3.1.0 or earlier: [docs/migrating-from-3.1.md](docs/migrating-from-3.1.md).
+
+v5.0.0 changes two defaults of `deploy.yml`: the Trivy scan runs, and an
+unchanged image is reused. A caller that set neither input gets both. To
+keep the v4 behavior, or to prepare a caller, read
+[Upgrading to v5](docs/migrating-to-v5.md). v5.0.0 also removes the root
+`action.yml`, which never worked.
 
 v4.0.0 changes only `registry-scan.yml`: findings become code scanning
 alerts, and its callers replace `issues: write` with

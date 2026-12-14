@@ -18,10 +18,10 @@ together.
 | `argo_repository` | `'["EPFL-ENAC/enack8s-app-config"]'` | Argo repos for the single-registry form |
 | `build_args` | | extra `KEY=VALUE` build args, one per line, for every image. See [Build args](#build-args) |
 | `build_args_script` | | shell run from the repo root in each build job; every stdout line is a build arg. For values that need the checkout (a version file, the commit date) |
-| `reuse_unchanged_images` | `false` | re-tag the image already deployed on this branch when its inputs did not change. See [Reusing unchanged images](#reusing-unchanged-images) |
-| `rescan_reused_images` | `true` | Trivy-scan a reused image too; set `false` only when [`registry-scan.yml`](registry-scan.md) covers the project |
+| `reuse_unchanged_images` | `true` | re-tag the image already deployed on this branch when its inputs did not change; `false` rebuilds on every push. See [Reusing unchanged images](#reusing-unchanged-images) |
+| `rescan_reused_images` | `true` | Trivy-scan a reused image too; set `false` only when [`registry-scan.yml`](registry-scan.md) covers the project. No effect when `skip_vulnerability_scan` is `true` |
 | `build_key_paths` | | repo paths outside the contexts that must also trigger a rebuild, one per line |
-| `skip_vulnerability_scan` | `true` | `false` runs Trivy on every built image; HIGH/CRITICAL findings block the rollout |
+| `skip_vulnerability_scan` | `false` | Trivy scans every image and a HIGH or CRITICAL finding blocks the rollout; `true` deploys without the scan. See [Vulnerability scan](#vulnerability-scan) |
 | `helm_chart_path` | | chart directory to package and push. See [Publishing a Helm chart](#publishing-a-helm-chart) |
 | `helm_chart_render_args` | | one smoke `helm template` per line, the line appended as arguments |
 | `helm_chart_name`, `helm_chart_version` | | chart coordinates sent to the Argo repos; `helm_chart_version` is ignored when `helm_chart_path` is set |
@@ -95,6 +95,15 @@ gives `ghcr.io/epfl-enac/ethz-alice/arema/auth:<sha>`, `.../organization`,
 [ALICE-ETHZ-AREMA](https://github.com/EPFL-ENAC/ALICE-ETHZ-AREMA/blob/HEAD/.github/workflows/deploy.yml),
 [EML-Water-Portal](https://github.com/EPFL-ENAC/EML-Water-Portal/blob/HEAD/.github/workflows/deploy.yml),
 [AddLidar](https://github.com/EPFL-ENAC/AddLidar/blob/HEAD/.github/workflows/deploy.yml).
+
+> CAUTION: If a context is nested, make sure that the overlay uses the
+> last path segment as the image name. `./backend/lidar-api` gives the
+> image `lidar-api`, not `backend`. The manifest update skips an image
+> name that the overlay does not list, and the run stays green.
+
+The manifest update fails only when no image name matches. If some images
+deploy and one does not, compare its name with the `images` entries of
+your overlay. Then rename the overlay entry or move the directory.
 
 ### Several registries
 
@@ -199,15 +208,20 @@ In use, with the script shared with the GitLab pipeline:
 Never pass credentials as build args: they stay readable in the image config
 and layers.
 
+A reused image keeps the build args of the commit that built it. With
+`GIT_SHA=${{ github.sha }}`, an image whose context did not change reports
+the SHA of its last build, which is the code that it runs. See
+[Reusing unchanged images](#reusing-unchanged-images).
+
 ### Reusing unchanged images
 
-Off by default. With `reuse_unchanged_images: true`, every built image
+On by default since v5.0.0. Every built image
 carries the label `enac.build.key`: a sha256 over the git tree of its
 context plus every path in `build_key_paths`. On the next push to the same
 branch, an image whose key matches the one on `<image>:<branch>` is not
 rebuilt: its digest is re-tagged with the new sha in about a second,
-rescanned with today's Trivy DB unless `rescan_reused_images: false`, and
-distributed as usual. The chart follows the same rule through an
+rescanned with today's Trivy DB (see [Vulnerability scan](#vulnerability-scan)),
+and distributed as usual. The chart follows the same rule through an
 `enac.build.key` annotation in `Chart.yaml`: unchanged, it keeps the version
 already published for the branch, so the overlay line does not move. When
 nothing changed at all, no dispatch is sent.
@@ -215,15 +229,20 @@ nothing changed at all, no dispatch is sent.
 ```yaml
     with:
       build_context: '["./frontend", "./backend", "./docs"]'
-      reuse_unchanged_images: true
       build_key_paths: package.json
 ```
+
+To rebuild on every push, as before v5.0.0, set
+`reuse_unchanged_images: false`. Use the same line for one run to force a
+rebuild, for example to get a base image that was patched upstream.
 
 - A reused image keeps the build args it was built with: a version stamp
   read from a file outside the contexts (a root `package.json`) must be in
   `build_key_paths`, or a bump does not rebuild.
-- Tag pipelines always rebuild. The first push after enabling rebuilds
+- Tag pipelines always rebuild. The first push with reuse on rebuilds
   everything once, because older images carry no label.
+- The overlay must reference images by digest. The `update_manifest`
+  workflows of enack8s-app-config and openshift-app-config write digests.
 - The run summary lists every image and the chart with the decision and
   both keys; the job is named `build <image>` or `reuse <image>`.
 - The GitLab [build-push-deploy](https://gitlab.epfl.ch/EPFL-ENAC/build-push-deploy)
@@ -232,6 +251,34 @@ nothing changed at all, no dispatch is sent.
 
 In use:
 [co2-calculator](https://github.com/EPFL-ENAC/co2-calculator/blob/HEAD/.github/workflows/deploy.yml).
+
+### Vulnerability scan
+
+On by default since v5.0.0. Trivy scans each image for HIGH and CRITICAL
+vulnerabilities. If Trivy reports one, the build job fails. The image is
+then not copied to the other registries, it does not get the branch or
+release tag, and the manifest update does not run.
+
+A reused image is scanned too, with the Trivy database of the day. A
+vulnerability that was published after the build thus blocks the next push.
+`rescan_reused_images: false` stops that scan. Use it only if
+[`registry-scan.yml`](registry-scan.md) scans your deployed tags.
+
+If the scan blocks a rollout, you have these options:
+
+| Situation | What to do |
+| --- | --- |
+| A fixed version exists | update the package or the base image, then push |
+| The base image was patched under the same tag, and the image is reused | set `reuse_unchanged_images: false` for one run to rebuild |
+| No fix exists, and you accept the risk | add the CVE ID to a `.trivyignore` file at the repository root |
+| You must deploy now | set `skip_vulnerability_scan: true`, and remove it after the fix |
+
+> Note: A `.trivyignore` file applies to a built image only. The job of a
+> reused image has no checkout, so its scan reports every finding.
+
+In use:
+[alicelandings](https://github.com/EPFL-ENAC/alicelandings/blob/HEAD/.github/workflows/deploy.yml),
+[lasur-ws](https://github.com/EPFL-ENAC/lasur-ws/blob/HEAD/.github/workflows/deploy.yml).
 
 ### Publishing a Helm chart
 
@@ -353,12 +400,12 @@ define-matrix ─┬─ build <image> (one job per build context, in parallel) �
 ```
 
 1. **define-matrix** (~5 s): computes the build contexts, the registry
-   targets and the Argo repos. With reuse on, it also computes each image's
-   build key and reads the key of the image currently tagged with this
+   targets and the Argo repos. It also computes each image's build key and,
+   with reuse on, reads the key of the image currently tagged with this
    branch on ghcr.
 2. **build \<image\>**, one job per context, in parallel: builds with
    BuildKit and pushes `:sha` to ghcr.io with the key as a label, or re-tags
-   the existing digest; scans with Trivy; copies the sha tag to every other
+   the existing digest; scans with Trivy (unless `skip_vulnerability_scan`); copies the sha tag to every other
    registry with [crane](https://github.com/google/go-containerregistry/blob/main/cmd/crane/README.md);
    applies the branch or release tags; uploads the image data.
 3. **publish-chart** (with `helm_chart_path`): renders, packages and pushes
