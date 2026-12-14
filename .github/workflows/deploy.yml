@@ -17,7 +17,7 @@ on:
         type: string
       lfs:
         # `git lfs pull` after checkout, from GitHub's LFS store or from the server
-        # named in .lfsconfig (then pass the lfs_username / lfs_password secrets)
+        # named in .lfsconfig (then grant `id-token: write` to the calling job)
         required: false
         type: boolean
         default: false
@@ -62,15 +62,16 @@ on:
       reuse_unchanged_images:
         required: false
         type: boolean
-        default: false
+        default: true
         description: |
-          Opt in to skip the build when an image's inputs are unchanged since
-          the last image pushed for this branch: the existing image is
-          re-tagged with the new sha, rescanned (see rescan_reused_images)
-          and distributed as usual. Inputs = the git tree of the build
-          context plus build_key_paths. Tag builds always rebuild. The reused
-          image keeps the build args it was built with (a baked-in version
-          stamp stays that of the commit that last changed the context).
+          Skip the build when an image's inputs are unchanged since the last
+          image pushed for this branch: the existing image is re-tagged with
+          the new sha, rescanned (see rescan_reused_images) and distributed
+          as usual. Inputs = the git tree of the build context plus
+          build_key_paths. Tag builds always rebuild. The reused image keeps
+          the build args it was built with (a baked-in version stamp stays
+          that of the commit that last changed the context). Set false to
+          rebuild on every push.
       rescan_reused_images:
         required: false
         type: boolean
@@ -79,7 +80,8 @@ on:
           Run the Trivy scan on a reused image too (pulled from ghcr, 6 to
           13s), so a CVE published since it was built still blocks the
           rollout exactly as a rebuild would. Set false only if a scheduled
-          scan of the registry (registry-scan.yml) covers that project.
+          scan of the registry (registry-scan.yml) covers that project. No
+          effect when skip_vulnerability_scan is true.
       build_key_paths:
         required: false
         type: string
@@ -147,7 +149,12 @@ on:
       skip_vulnerability_scan:
         required: false
         type: boolean
-        default: true
+        default: false
+        description: |
+          By default Trivy scans every image before it is copied to the
+          other registries and before the manifest update: a HIGH or
+          CRITICAL finding fails the job and nothing is deployed. Set true
+          to deploy without the scan.
     secrets:
       token:
         required: true
@@ -156,12 +163,6 @@ on:
       registry_token:
         required: false
       registry_token_2:
-        required: false
-      lfs_username:
-        # basic auth for a self-hosted LFS server set in .lfsconfig, e.g.
-        # enac-it-git-lfs.epfl.ch (its full-access AUTH_USERNAME / AUTH_PASSWORD)
-        required: false
-      lfs_password:
         required: false
 
 env:
@@ -373,9 +374,9 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJson(needs.define-matrix.outputs.build_matrix) }}
-    permissions:
-      contents: read
-      packages: write
+    # No `permissions` here: the job takes those of the caller's job (at least
+    # `contents: read` and `packages: write`). A fixed list could not hold
+    # `id-token: write`, which fails every caller that does not grant it.
     steps:
       - name: Checkout repository
         if: ${{ !matrix.reuse }}
@@ -383,23 +384,35 @@ jobs:
         with:
           submodules: ${{ inputs.submodules }}
 
+      # A token GitHub signs for this run (OIDC), which ENAC-IT's LFS server accepts
+      # in place of a secret. Only when the caller's job grants `id-token: write`.
+      # It lives 5 minutes: enough for the pull below and for a build_args_script
+      # that reuses the header.
+      - name: Get an LFS token
+        id: lfs-token
+        if: ${{ !matrix.reuse && inputs.lfs }}
+        uses: actions/github-script@v8
+        with:
+          script: |
+            if (!process.env.ACTIONS_ID_TOKEN_REQUEST_URL) return
+            core.setOutput('token', await core.getIDToken('enac-lfs'))
+
       # Not checkout's own `lfs`: it fetches before the working tree exists, so it
       # never reads .lfsconfig and only reaches GitHub's LFS store.
       - name: Pull Git LFS files
         if: ${{ !matrix.reuse && inputs.lfs }}
         env:
-          LFS_USERNAME: ${{ secrets.lfs_username }}
-          LFS_PASSWORD: ${{ secrets.lfs_password }}
+          LFS_TOKEN: ${{ steps.lfs-token.outputs.token }}
         run: |
           git lfs install --local
           url=$(git config --file .lfsconfig --get lfs.url || true)
           if [ -n "$url" ]; then
-            if [ -z "$LFS_USERNAME" ] || [ -z "$LFS_PASSWORD" ]; then
-              echo "::error::.lfsconfig points to $url: pass the lfs_username and lfs_password secrets"
+            if [ -z "$LFS_TOKEN" ]; then
+              echo "::error::.lfsconfig points to $url: grant 'id-token: write' to the calling job"
               exit 1
             fi
             host=$(printf '%s' "$url" | sed -E 's#^(https?://[^/]+).*#\1#')
-            auth=$(printf '%s:%s' "$LFS_USERNAME" "$LFS_PASSWORD" | base64 -w0)
+            auth=$(printf 'git:%s' "$LFS_TOKEN" | base64 -w0)
             echo "::add-mask::$auth"
             # "Basic" capitalised: ENAC-IT's LFS proxy rejects checkout's lowercase "basic".
             git config --local "http.$host/.extraheader" "Authorization: Basic $auth"
@@ -509,6 +522,18 @@ jobs:
         # the new sha tag at that digest, no build (see reuse_unchanged_images).
         # The copies below then run unchanged.
         run: crane tag "${{ matrix.ghcr_image }}@${{ matrix.reuse_digest }}" "${{ github.sha }}"
+
+      - name: Checkout the Trivy configuration
+        if: ${{ matrix.reuse && inputs.skip_vulnerability_scan == false && inputs.rescan_reused_images }}
+        # A reused image has no checkout. Fetch only the two files Trivy
+        # reads from the working directory, so a finding the caller ignores
+        # for a rebuild is ignored here too.
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .trivyignore
+            trivy.yaml
+          sparse-checkout-cone-mode: false
 
       - name: Scan the reused image with Trivy
         if: ${{ matrix.reuse && inputs.skip_vulnerability_scan == false && inputs.rescan_reused_images }}

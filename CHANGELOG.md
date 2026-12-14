@@ -10,6 +10,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `deploy.yml` input `chart_only` (default `false`). With `true`, no image is built: the workflow publishes the chart of `helm_chart_path` and writes only the chart version into the overlays. It is for a repository that holds a chart and no `Dockerfile`. `org` and `repo` name the overlays to update, so such a repository can update the overlays of another app. A caller without `chart_only` runs as before. Same input as `build-push-deploy` 0.5.0 on GitLab.
+## [5.0.0] - 2026-12-14
+
+Callers: read [Upgrading to v5](docs/migrating-to-v5.md).
+
+### Changed
+
+- **Breaking**: `deploy.yml` runs the Trivy scan by default (`skip_vulnerability_scan` defaults to `false`). A HIGH or CRITICAL finding fails the build job, and nothing is deployed. The default was `true` since 3.0.4, but the README said that a push scans the image. To deploy without the scan, set `skip_vulnerability_scan: true`.
+- **Breaking**: `deploy.yml` reuses an unchanged image by default (`reuse_unchanged_images` defaults to `true`). An image whose build context and `build_key_paths` did not change since the last push on the branch is re-tagged, not rebuilt. It keeps the build args of the commit that built it. To rebuild on every push, set `reuse_unchanged_images: false`.
+- A reused image is scanned again on each push. `rescan_reused_images` was already `true` by default, but it had no effect without the scan.
+- The scan of a reused image reads `.trivyignore` and `trivy.yaml` from the repository, as the scan of a built image does. Before, that job had no checkout, so the scan ignored the two files.
+- `docs/architecture.md` described the 3.0 pipeline (a push job, the GitHub Actions cache). It now gives the reasons behind the current design and links to `docs/deploy.md` for the sequence of the jobs.
+
+### Added
+
+- `docs/migrating-to-v5.md`: what changes for a caller, how to keep the v4 behavior, how to prepare for the scan and for image reuse.
+- `docs/deploy.md`: a "Vulnerability scan" section. It lists the options for a rollout that the scan blocks.
+- `docs/deploy.md`: a caution for nested build contexts. The image name is the last path segment, and the manifest update skips a name that the overlay does not list.
+
+### Fixed
+
+- `example_workflow.yml` used `deploy.yml@v3`, a ref that does not exist. It now pins a release tag, and the README links to it.
+
+### Removed
+
+- The root `action.yml`, with `event.json` and the `make run` target. The file had no `using:` key and called a reusable workflow from a step, so it never worked. No EPFL-ENAC repository used it.
+
+## [4.3.0] - 2026-12-09
+
+### Added
+
+- `deploy.yml` pulls from ENAC-IT's Git LFS server without a secret. The calling job grants `id-token: write`. The build job then asks GitHub for a token with the audience `enac-lfs` (OIDC) and sends it as the LFS password. The server (enac-lfs-proxy) accepts it to read every LFS repository of the caller's organization, and to write the caller's own repository from `main`, `dev` or `stage`.
+
+### Changed
+
+- The build job of `deploy.yml` no longer sets its own `permissions`. It takes those of the calling job, because a fixed list with `id-token: write` fails every caller that does not grant it. A caller that grants only `contents: read` and `packages: write` gets the same as before. A caller that grants more, or sets no `permissions`, now passes that to the build job.
+
+### Removed
+
+- The `lfs_username` and `lfs_password` secrets of `deploy.yml`. They held the full-access token of ENAC-IT's LFS server, which can read and write every repository. A caller that still passes them gets an error from GitHub at start: remove them and grant `id-token: write`. Only eesd-modern-masonry-walls-db passed them, and EPFL-ENAC/eesd-modern-masonry-walls-db#127 moves it to the token.
 
 ## [4.2.0] - 2026-11-18
 

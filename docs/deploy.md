@@ -19,10 +19,10 @@ together.
 | `argo_repository` | `'["EPFL-ENAC/enack8s-app-config"]'` | Argo repos for the single-registry form |
 | `build_args` | | extra `KEY=VALUE` build args, one per line, for every image. See [Build args](#build-args) |
 | `build_args_script` | | shell run from the repo root in each build job; every stdout line is a build arg. For values that need the checkout (a version file, the commit date) |
-| `reuse_unchanged_images` | `false` | re-tag the image already deployed on this branch when its inputs did not change. See [Reusing unchanged images](#reusing-unchanged-images) |
-| `rescan_reused_images` | `true` | Trivy-scan a reused image too; set `false` only when [`registry-scan.yml`](registry-scan.md) covers the project |
+| `reuse_unchanged_images` | `true` | re-tag the image already deployed on this branch when its inputs did not change; `false` rebuilds on every push. See [Reusing unchanged images](#reusing-unchanged-images) |
+| `rescan_reused_images` | `true` | Trivy-scan a reused image too; set `false` only when [`registry-scan.yml`](registry-scan.md) covers the project. No effect when `skip_vulnerability_scan` is `true` |
 | `build_key_paths` | | repo paths outside the contexts that must also trigger a rebuild, one per line |
-| `skip_vulnerability_scan` | `true` | `false` runs Trivy on every built image; HIGH/CRITICAL findings block the rollout |
+| `skip_vulnerability_scan` | `false` | Trivy scans every image and a HIGH or CRITICAL finding blocks the rollout; `true` deploys without the scan. See [Vulnerability scan](#vulnerability-scan) |
 | `helm_chart_path` | | chart directory to package and push. See [Publishing a Helm chart](#publishing-a-helm-chart) |
 | `helm_chart_render_args` | | one smoke `helm template` per line, the line appended as arguments |
 | `helm_chart_name`, `helm_chart_version` | | chart coordinates sent to the Argo repos; `helm_chart_version` is ignored when `helm_chart_path` is set |
@@ -33,10 +33,9 @@ Secrets:
 
 | Secret | | |
 | --- | --- | --- |
-| `token` | required | dispatches to the Argo repos. `CD_TOKEN` is an org secret for EPFL-ENAC repositories; other orgs get it from ENAC-IT with the hosting agreement |
+| `token` | required | dispatches to the Argo repos. `CD_TOKEN` is an org secret for EPFL-ENAC repositories; other orgs get it from ENAC-IT with the hosting agreement ([how to create or renew it](https://enac-it-wiki.epfl.ch/CD%20Token/)) |
 | `private_key` | | SSH key passed as the `SSH_PRIVATE_KEY` build arg. See [Private dependencies](#private-dependencies) |
 | `registry_token`, `registry_token_2` | | credentials of the first and second non-ghcr registry |
-| `lfs_username`, `lfs_password` | | basic auth for the LFS server named in `.lfsconfig` (e.g. ENAC-IT's). See [LFS and submodules](#lfs-and-submodules) |
 
 What a push deploys: `dev`, `test` and `stage` update the overlay of the
 same name; a tag `v1.2.3` updates `prod`; any other branch builds and pushes
@@ -66,7 +65,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: EPFL-ENAC/epfl-enac-build-push-deploy-action/.github/workflows/deploy.yml@v4.2.0
+    uses: EPFL-ENAC/epfl-enac-build-push-deploy-action/.github/workflows/deploy.yml@v5.0.0
     secrets:
       token: ${{ secrets.CD_TOKEN }}
     with:
@@ -97,6 +96,15 @@ gives `ghcr.io/epfl-enac/ethz-alice/arema/auth:<sha>`, `.../organization`,
 [ALICE-ETHZ-AREMA](https://github.com/EPFL-ENAC/ALICE-ETHZ-AREMA/blob/HEAD/.github/workflows/deploy.yml),
 [EML-Water-Portal](https://github.com/EPFL-ENAC/EML-Water-Portal/blob/HEAD/.github/workflows/deploy.yml),
 [AddLidar](https://github.com/EPFL-ENAC/AddLidar/blob/HEAD/.github/workflows/deploy.yml).
+
+> CAUTION: If a context is nested, make sure that the overlay uses the
+> last path segment as the image name. `./backend/lidar-api` gives the
+> image `lidar-api`, not `backend`. The manifest update skips an image
+> name that the overlay does not list, and the run stays green.
+
+The manifest update fails only when no image name matches. If some images
+deploy and one does not, compare its name with the `images` entries of
+your overlay. Then rename the overlay entry or move the directory.
 
 ### Several registries
 
@@ -132,7 +140,6 @@ the dispatch.
 ghcr.io logs in with `GITHUB_TOKEN`; the first non-ghcr registry uses
 `registry_token`, the second `registry_token_2`. In use (ghcr + quay-its,
 enack8s + OpenShift):
-[co2-calculator](https://github.com/EPFL-ENAC/co2-calculator/blob/HEAD/.github/workflows/deploy.yml),
 [enac-ai-reviewer](https://github.com/EPFL-ENAC/enac-ai-reviewer/blob/HEAD/.github/workflows/deploy.yml).
 
 ### Private dependencies
@@ -201,15 +208,20 @@ In use, with the script shared with the GitLab pipeline:
 Never pass credentials as build args: they stay readable in the image config
 and layers.
 
+A reused image keeps the build args of the commit that built it. With
+`GIT_SHA=${{ github.sha }}`, an image whose context did not change reports
+the SHA of its last build, which is the code that it runs. See
+[Reusing unchanged images](#reusing-unchanged-images).
+
 ### Reusing unchanged images
 
-Off by default. With `reuse_unchanged_images: true`, every built image
+On by default since v5.0.0. Every built image
 carries the label `enac.build.key`: a sha256 over the git tree of its
 context plus every path in `build_key_paths`. On the next push to the same
 branch, an image whose key matches the one on `<image>:<branch>` is not
 rebuilt: its digest is re-tagged with the new sha in about a second,
-rescanned with today's Trivy DB unless `rescan_reused_images: false`, and
-distributed as usual. The chart follows the same rule through an
+rescanned with today's Trivy DB (see [Vulnerability scan](#vulnerability-scan)),
+and distributed as usual. The chart follows the same rule through an
 `enac.build.key` annotation in `Chart.yaml`: unchanged, it keeps the version
 already published for the branch, so the overlay line does not move. When
 nothing changed at all, no dispatch is sent.
@@ -217,23 +229,60 @@ nothing changed at all, no dispatch is sent.
 ```yaml
     with:
       build_context: '["./frontend", "./backend", "./docs"]'
-      reuse_unchanged_images: true
       build_key_paths: package.json
 ```
+
+To rebuild on every push, as before v5.0.0, set
+`reuse_unchanged_images: false`. Use the same line for one run to force a
+rebuild, for example to get a base image that was patched upstream.
 
 - A reused image keeps the build args it was built with: a version stamp
   read from a file outside the contexts (a root `package.json`) must be in
   `build_key_paths`, or a bump does not rebuild.
-- Tag pipelines always rebuild. The first push after enabling rebuilds
-  everything once, because older images carry no label.
+- Tag pipelines always rebuild. An image built before v3.6.0 carries no
+  label, so its first push rebuilds it once.
+- When every image is reused and the chart is unchanged, no dispatch is
+  sent. A full re-run of that workflow then deploys nothing. To deploy
+  again, re-run the failed run in the Argo repository, or set
+  `reuse_unchanged_images: false` for one run.
+- The overlay must reference images by digest. The `update_manifest`
+  workflows of enack8s-app-config and openshift-app-config write digests.
 - The run summary lists every image and the chart with the decision and
   both keys; the job is named `build <image>` or `reuse <image>`.
 - The GitLab [build-push-deploy](https://gitlab.epfl.ch/EPFL-ENAC/build-push-deploy)
   component uses the same formula and label, so both paths recognise each
   other's images.
 
+In use, through the GitLab component:
+[co2-calculator](https://github.com/EPFL-ENAC/co2-calculator/blob/HEAD/.gitlab-ci.yml).
+
+### Vulnerability scan
+
+On by default since v5.0.0. Trivy scans each image for HIGH and CRITICAL
+vulnerabilities. If Trivy reports one, the build job fails. The image is
+then not copied to the other registries, it does not get the branch or
+release tag, and the manifest update does not run.
+
+A reused image is scanned too, with the Trivy database of the day. A
+vulnerability that was published after the build thus blocks the next push.
+`rescan_reused_images: false` stops that scan. Use it only if
+[`registry-scan.yml`](registry-scan.md) scans your deployed tags.
+
+If the scan blocks a rollout, you have these options:
+
+| Situation | What to do |
+| --- | --- |
+| A fixed version exists | update the package or the base image, then push |
+| The base image was patched under the same tag, and the image is reused | set `reuse_unchanged_images: false` for one run to rebuild |
+| No fix exists, and you accept the risk | add the CVE ID to a `.trivyignore` file at the repository root |
+| You must deploy now | set `skip_vulnerability_scan: true`, and remove it after the fix |
+
+The scan reads `.trivyignore` and `trivy.yaml` from the repository root,
+for a built image and for a reused image.
+
 In use:
-[co2-calculator](https://github.com/EPFL-ENAC/co2-calculator/blob/HEAD/.github/workflows/deploy.yml).
+[alicelandings](https://github.com/EPFL-ENAC/alicelandings/blob/HEAD/.github/workflows/deploy.yml),
+[lasur-ws](https://github.com/EPFL-ENAC/lasur-ws/blob/HEAD/.github/workflows/deploy.yml).
 
 ### Publishing a Helm chart
 
@@ -271,22 +320,33 @@ depends on the repository's `.lfsconfig`:
 | `.lfsconfig` | LFS store | Secrets |
 | --- | --- | --- |
 | none | **GitHub's** LFS store (`github.com/<repo>.git/info/lfs`) | none: checkout's token |
-| `url = "https://enac-it-git-lfs.epfl.ch/api/<org>/<repo>"` | **ENAC-IT's** [Git LFS server](https://github.com/EPFL-ENAC/wiki/blob/main/Wiki/Git%20LFS%20server%20%40ENAC-IT.md) | `lfs_username`, `lfs_password` |
+| `url = "https://enac-it-git-lfs.epfl.ch/api/<org>/<repo>"` | **ENAC-IT's** [Git LFS server](https://enac-it-wiki.epfl.ch/Git%20LFS%20server%20%40ENAC-IT/) | none: grant `id-token: write` to the calling job |
 
-ENAC-IT's server lets GitHub runners in only with its full-access token
-(`AUTH_USERNAME` / `AUTH_PASSWORD`, Infisical `epfl-enac/git-lfs`), which the
-EPFL-ENAC org holds as secrets:
+For ENAC-IT's server, grant `id-token: write` to the calling job. The build
+job then asks GitHub for a token that says which repository and ref the run
+belongs to (OIDC), and sends it to the server. No secret is needed:
 
 ```yml
-    secrets:
-      token: ${{ secrets.CD_TOKEN }}
-      lfs_username: ${{ secrets.GIT_LFS_AUTH_USERNAME }}
-      lfs_password: ${{ secrets.GIT_LFS_AUTH_PASSWORD }}
+jobs:
+  deploy:
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: EPFL-ENAC/epfl-enac-build-push-deploy-action/.github/workflows/deploy.yml@v5.0.0
     with:
       lfs: true
 ```
 
-Without them the job stops with an error naming the server. git-lfs talks
+The token lives 5 minutes. It covers the pull and a `build_args_script` that
+reuses the LFS header immediately after. With this token, the job writes the
+LFS files of its own repository from `main`, `dev` or `stage`. It reads the
+LFS files of every repository of the same organization, so a site can pull
+the photos of its data repository. The rules are in
+[enac-lfs-proxy](https://github.com/EPFL-ENAC/enac-lfs-proxy#-tokens-oidc).
+
+Without `id-token: write`, the job stops with an error naming the server.
+A fork pull request gets no token. git-lfs talks
 HTTP/1.1 to a self-hosted server. ENAC-IT's load balancer, HTTP/2 by default,
 closes an HTTP/2 connection after about 1,000 frames from the client. git-lfs's
 Go client sends a flow-control frame every ~4 KB, so over HTTP/2 its downloads
@@ -311,8 +371,8 @@ we settle on one, this is the range in use, from build time to by hand:
 | How the files reach users | Example | LFS store | How |
 | --- | --- | --- | --- |
 | **In the image**, pulled at build | [hobel-iaqdb](https://github.com/EPFL-ENAC/hobel-iaqdb) | GitHub's | `lfs: true`, no `.lfsconfig` |
-| **In the image**, pulled at build | [eesd-modern-masonry-walls-db](https://github.com/EPFL-ENAC/eesd-modern-masonry-walls-db) (specimen photos, served by nginx) | ENAC-IT's | `lfs: true` + `lfs_username` / `lfs_password` |
-| **At runtime**, by the app | [eesd-mmsdb](https://github.com/EPFL-ENAC/eesd-mmsdb) | ENAC-IT's | the deploy skips LFS (`GIT_LFS_SKIP_SMUDGE: 1`); the backend downloads objects with `LFS_USERNAME` / `LFS_PASSWORD` (`backend/api/config.py`) |
+| **In the image**, pulled at build | [eesd-modern-masonry-walls-db](https://github.com/EPFL-ENAC/eesd-modern-masonry-walls-db) (specimen photos, served by nginx) | ENAC-IT's | `lfs: true` + `id-token: write` |
+| **At runtime**, by the app | [eesd-mmsdb](https://github.com/EPFL-ENAC/eesd-mmsdb) | ENAC-IT's | the deploy skips LFS (`GIT_LFS_SKIP_SMUDGE: 1`); the backend downloads objects with `LFS_USERNAME` / `LFS_PASSWORD` (`backend/api/config.py`). An app that reads at runtime can use the read-only Keycloak client `lfs:EPFL-ENAC` instead: see the [wiki](https://enac-it-wiki.epfl.ch/Git%20LFS%20server%20%40ENAC-IT/) |
 | **On S3**, uploaded by hand | [sxl-recrete-atlas](https://github.com/EPFL-ENAC/sxl-recrete-atlas) | ENAC-IT's | `make cdn` pushes `public/images` (with WebP versions) to an `s3.epfl.ch` bucket with `s3cmd`; the image carries none |
 | **Not served**: LFS holds inputs only | [bluecity-viz](https://github.com/EPFL-ENAC/bluecity-viz) (processing data; the data it ships are plain git files), backup-gbdi (an archive, no CI) | ENAC-IT's | no `lfs` |
 
@@ -344,12 +404,12 @@ define-matrix ─┬─ build <image> (one job per build context, in parallel) �
 ```
 
 1. **define-matrix** (~5 s): computes the build contexts, the registry
-   targets and the Argo repos. With reuse on, it also computes each image's
-   build key and reads the key of the image currently tagged with this
+   targets and the Argo repos. It also computes each image's build key and,
+   with reuse on, reads the key of the image currently tagged with this
    branch on ghcr.
 2. **build \<image\>**, one job per context, in parallel: builds with
    BuildKit and pushes `:sha` to ghcr.io with the key as a label, or re-tags
-   the existing digest; scans with Trivy; copies the sha tag to every other
+   the existing digest; scans with Trivy (unless `skip_vulnerability_scan`); copies the sha tag to every other
    registry with [crane](https://github.com/google/go-containerregistry/blob/main/cmd/crane/README.md);
    applies the branch or release tags; uploads the image data.
 3. **publish-chart** (with `helm_chart_path`): renders, packages and pushes

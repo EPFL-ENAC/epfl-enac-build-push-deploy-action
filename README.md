@@ -32,7 +32,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: EPFL-ENAC/epfl-enac-build-push-deploy-action/.github/workflows/deploy.yml@v4.2.0
+    uses: EPFL-ENAC/epfl-enac-build-push-deploy-action/.github/workflows/deploy.yml@v5.0.0
     secrets:
       token: ${{ secrets.CD_TOKEN }}
     with:
@@ -43,17 +43,30 @@ jobs:
 A push to `dev` builds `ghcr.io/epfl-enac/epfl-luts/app-test:<sha>`, scans
 it, and updates `epfl-luts/app-test/overlays/dev` in enack8s-app-config;
 `test` and `stage` do the same for their overlay; a tag `v1.2.3` updates
-`prod`. `CD_TOKEN` comes from ENAC-IT with the hosting agreement (already an
-org secret for EPFL-ENAC repositories).
+`prod`. `CD_TOKEN` is already an org secret for EPFL-ENAC repositories. For
+another organization, ENAC-IT creates one with the hosting agreement:
+[Create or Renew a CD Token](https://enac-it-wiki.epfl.ch/CD%20Token/).
 
-Several images, other registries, private dependencies, build args, image
-reuse, a Helm chart: [docs/deploy.md](docs/deploy.md).
+The scan is Trivy: a HIGH or CRITICAL finding stops the deploy. See
+[Vulnerability scan](docs/deploy.md#vulnerability-scan) for what to do then.
+On the next push, an image whose directory did not change is not rebuilt:
+see [Reusing unchanged images](docs/deploy.md#reusing-unchanged-images).
+
+Several images, other registries, private dependencies, build args, a Helm
+chart: [docs/deploy.md](docs/deploy.md). A file to copy:
+[example_workflow.yml](example_workflow.yml).
+
+Large files in Git LFS: add `lfs: true`. For ENAC-IT's LFS server (a
+`.lfsconfig` that points to `enac-it-git-lfs.epfl.ch`), also grant
+`id-token: write` to the job. No LFS secret is needed:
+[LFS and submodules](docs/deploy.md#lfs-and-submodules).
 
 ## Documentation map
 
 | Read this | When |
 | --- | --- |
-| [deploy.yml reference](docs/deploy.md) | inputs, secrets, multi-image, multi-registry, build args, reuse, chart |
+| [deploy.yml reference](docs/deploy.md) | inputs, secrets, multi-image, multi-registry, build args, reuse, scan, chart |
+| [Upgrading to v5](docs/migrating-to-v5.md) | moving a caller from v4 to v5: the scan and image reuse are on by default |
 | [update-manifest](docs/update-manifest.md) | what the Argo repos receive, what the receiver does, compatibility guarantees |
 | [Mirroring a branch to GitLab](docs/mirror-to-gitlab.md) | setting up `mirror-to-gitlab.yml`: deploy key, protected branch, host key |
 | [Scheduled registry scan](docs/registry-scan.md) | setting up `registry-scan.yml` |
@@ -65,13 +78,25 @@ reuse, a Helm chart: [docs/deploy.md](docs/deploy.md).
 
 ## Versions and compatibility
 
-Pin a tag (`@v4.2.0`); see [CHANGELOG.md](CHANGELOG.md). Minor versions
-add inputs and never change what an existing call does. The manifest
+Pin a tag (`@v5.0.0`); see [CHANGELOG.md](CHANGELOG.md). Minor versions
+add inputs and never change what an existing call does. A change of a
+default is a major version. The manifest
 payload is stable since v3.0, and the Argo repos accept every past form of
 it: see [Compatibility](docs/update-manifest.md#compatibility). Upgrading
 from 3.1.0 or earlier: [docs/migrating-from-3.1.md](docs/migrating-from-3.1.md).
+
+v5.0.0 changes two defaults of `deploy.yml`: the Trivy scan runs, and an
+unchanged image is reused. A caller that set neither input gets both. To
+keep the v4 behavior, or to prepare a caller, read
+[Upgrading to v5](docs/migrating-to-v5.md). v5.0.0 also removes the root
+`action.yml`, which never worked.
 
 v4.0.0 changes only `registry-scan.yml`: findings become code scanning
 alerts, and its callers replace `issues: write` with
 `security-events: write` and `actions: read`. Callers of `deploy.yml`
 and `mirror-to-gitlab.yml` bump the tag with no other change.
+
+v4.3.0 is the one minor version that removes inputs: the `lfs_username`
+and `lfs_password` secrets of `deploy.yml`. A caller that passes them
+removes them and grants `id-token: write` to its job. See
+[CHANGELOG.md](CHANGELOG.md).

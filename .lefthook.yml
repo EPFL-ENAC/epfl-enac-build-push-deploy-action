@@ -5,7 +5,6 @@
 #
 pre-commit:
   commands:
-    yaml-lint:
-      run: |
-        prettier --write action.yml
-        yamllint action.yml
+    # needs jq and yq v4, as `make help` says
+    test:
+      run: make test
