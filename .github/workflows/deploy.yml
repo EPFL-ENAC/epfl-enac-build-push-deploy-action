@@ -53,15 +53,16 @@ on:
       reuse_unchanged_images:
         required: false
         type: boolean
-        default: false
+        default: true
         description: |
-          Opt in to skip the build when an image's inputs are unchanged since
-          the last image pushed for this branch: the existing image is
-          re-tagged with the new sha, rescanned (see rescan_reused_images)
-          and distributed as usual. Inputs = the git tree of the build
-          context plus build_key_paths. Tag builds always rebuild. The reused
-          image keeps the build args it was built with (a baked-in version
-          stamp stays that of the commit that last changed the context).
+          Skip the build when an image's inputs are unchanged since the last
+          image pushed for this branch: the existing image is re-tagged with
+          the new sha, rescanned (see rescan_reused_images) and distributed
+          as usual. Inputs = the git tree of the build context plus
+          build_key_paths. Tag builds always rebuild. The reused image keeps
+          the build args it was built with (a baked-in version stamp stays
+          that of the commit that last changed the context). Set false to
+          rebuild on every push.
       rescan_reused_images:
         required: false
         type: boolean
@@ -70,7 +71,10 @@ on:
           Run the Trivy scan on a reused image too (pulled from ghcr, 6 to
           13s), so a CVE published since it was built still blocks the
           rollout exactly as a rebuild would. Set false only if a scheduled
-          scan of the registry (registry-scan.yml) covers that project.
+          scan of the registry (registry-scan.yml) covers that project. No
+          effect when skip_vulnerability_scan is true. The job of a reused
+          image has no checkout, so a .trivyignore in the repository does not
+          apply to this scan.
       build_key_paths:
         required: false
         type: string
@@ -138,7 +142,12 @@ on:
       skip_vulnerability_scan:
         required: false
         type: boolean
-        default: true
+        default: false
+        description: |
+          By default Trivy scans every image before it is copied to the
+          other registries and before the manifest update: a HIGH or
+          CRITICAL finding fails the job and nothing is deployed. Set true
+          to deploy without the scan.
     secrets:
       token:
         required: true
