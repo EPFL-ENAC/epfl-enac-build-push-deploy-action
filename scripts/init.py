@@ -109,7 +109,12 @@ def list_files(root: Path) -> list[str]:
         for base, dirs, names in os.walk(root):
             dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
             files += [os.path.relpath(os.path.join(base, n), root) for n in names]
-    return sorted(f for f in files if not SKIP_DIRS & set(Path(f).parts))
+    # a directory that starts with a dot (.devcontainer, .github) holds tooling,
+    # not something to deploy, and gives an image name a registry refuses
+    return sorted(
+        f for f in files
+        if not SKIP_DIRS & set(Path(f).parts) and not any(part.startswith(".") for part in Path(f).parts[:-1])
+    )
 
 
 def origin(root: Path) -> tuple[str, str]:
