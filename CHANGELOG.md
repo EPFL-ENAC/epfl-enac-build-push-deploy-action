@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.2.1] - 2026-12-14
+
+### Changed
+
+- `setup-enac-ci` moved to its own repository, [EPFL-ENAC/setup-enac-ci](https://gitlab.epfl.ch/EPFL-ENAC/setup-enac-ci) on gitlab.epfl.ch, because it writes pipelines for GitLab and for GitHub. The install line is `uv tool install git+https://gitlab.epfl.ch/EPFL-ENAC/setup-enac-ci`. The workflows do not change.
+- `setup-enac-ci` 1.0.0 takes `dependabot.yml` from the code of [dependabot-squash](https://github.com/EPFL-ENAC/dependabot-squash), so the two commands write the same file.
+
+### Removed
+
+- The `setup-enac-ci` package (`src/`, `tests/`, `pyproject.toml`, `docs/setup.md`). The install line of v5.2.0, with the address of this repository, does not work after this release. If you installed the command with that line, run `uv tool uninstall setup-enac-ci`, then use the new install line.
+
 ## [5.2.0] - 2026-12-14
 
 ### Added
