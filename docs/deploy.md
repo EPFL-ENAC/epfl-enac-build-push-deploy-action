@@ -23,6 +23,7 @@ together.
 | `rescan_reused_images` | `true` | Trivy-scan a reused image too; set `false` only when [`registry-scan.yml`](registry-scan.md) covers the project. No effect when `skip_vulnerability_scan` is `true` |
 | `build_key_paths` | | repo paths outside the contexts that must also trigger a rebuild, one per line |
 | `skip_vulnerability_scan` | `false` | Trivy scans every image and a HIGH or CRITICAL finding blocks the rollout; `true` deploys without the scan. See [Vulnerability scan](#vulnerability-scan) |
+| `scan_ignore_unfixed` | `false` | `true` lets the scan pass on a finding that has no fixed version yet. Use it only with [`registry-scan.yml`](registry-scan.md), which reports those findings |
 | `helm_chart_path` | | chart directory to package and push. See [Publishing a Helm chart](#publishing-a-helm-chart) |
 | `helm_chart_render_args` | | one smoke `helm template` per line, the line appended as arguments |
 | `helm_chart_name`, `helm_chart_version` | | chart coordinates sent to the Argo repos; `helm_chart_version` is ignored when `helm_chart_path` is set |
@@ -275,7 +276,16 @@ If the scan blocks a rollout, you have these options:
 | A fixed version exists | update the package or the base image, then push |
 | The base image was patched under the same tag, and the image is reused | set `reuse_unchanged_images: false` for one run to rebuild |
 | No fix exists, and you accept the risk | add the CVE ID to a `.trivyignore` file at the repository root |
+| No fix exists for many findings, and [`registry-scan.yml`](registry-scan.md) runs each week | set `scan_ignore_unfixed: true` |
 | You must deploy now | set `skip_vulnerability_scan: true`, and remove it after the fix |
+
+> CAUTION: Do not set `scan_ignore_unfixed: true` without the weekly scan.
+> The deploy then passes on a finding that has no fix, and nothing reports
+> it.
+
+With `scan_ignore_unfixed: true`, the deploy stops only on a finding that
+you can fix. The weekly scan reports each finding, with or without a fix,
+as a code scanning alert.
 
 The scan reads `.trivyignore` and `trivy.yaml` from the repository root,
 for a built image and for a reused image.
