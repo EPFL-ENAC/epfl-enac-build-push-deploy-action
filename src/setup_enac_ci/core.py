@@ -123,12 +123,14 @@ def origin(root: Path) -> tuple[str, str, str]:
         ).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         return "", "", ""
-    m = re.search(r"(?:@|//)([^/:@]+)[:/](?:.*/)?([^/:]+)/([^/]+?)(?:\.git)?/?$", url)
+    m = re.search(r"(?:@|//)([^/:@]+)(?::\d+)?[:/](.+)/([^/]+?)(?:\.git)?/?$", url)
     if not m:
         return "", "", ""
     host = m.group(1).lower()
     forge = "gitlab" if "gitlab" in host else "github" if "github" in host else ""
-    return forge, m.group(2).lower(), m.group(3)
+    # the owner is the top-level group: a GitLab project can sit in a subgroup,
+    # and the group variables come from the top
+    return forge, m.group(2).split("/")[0].lower(), m.group(3)
 
 
 def detect(root: Path) -> Found:
