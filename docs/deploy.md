@@ -139,7 +139,6 @@ the dispatch.
 ghcr.io logs in with `GITHUB_TOKEN`; the first non-ghcr registry uses
 `registry_token`, the second `registry_token_2`. In use (ghcr + quay-its,
 enack8s + OpenShift):
-[co2-calculator](https://github.com/EPFL-ENAC/co2-calculator/blob/HEAD/.github/workflows/deploy.yml),
 [enac-ai-reviewer](https://github.com/EPFL-ENAC/enac-ai-reviewer/blob/HEAD/.github/workflows/deploy.yml).
 
 ### Private dependencies
@@ -239,8 +238,12 @@ rebuild, for example to get a base image that was patched upstream.
 - A reused image keeps the build args it was built with: a version stamp
   read from a file outside the contexts (a root `package.json`) must be in
   `build_key_paths`, or a bump does not rebuild.
-- Tag pipelines always rebuild. The first push with reuse on rebuilds
-  everything once, because older images carry no label.
+- Tag pipelines always rebuild. An image built before v3.6.0 carries no
+  label, so its first push rebuilds it once.
+- When every image is reused and the chart is unchanged, no dispatch is
+  sent. A full re-run of that workflow then deploys nothing. To deploy
+  again, re-run only the failed job, or set
+  `reuse_unchanged_images: false` for one run.
 - The overlay must reference images by digest. The `update_manifest`
   workflows of enack8s-app-config and openshift-app-config write digests.
 - The run summary lists every image and the chart with the decision and
@@ -249,8 +252,8 @@ rebuild, for example to get a base image that was patched upstream.
   component uses the same formula and label, so both paths recognise each
   other's images.
 
-In use:
-[co2-calculator](https://github.com/EPFL-ENAC/co2-calculator/blob/HEAD/.github/workflows/deploy.yml).
+In use, through the GitLab component:
+[co2-calculator](https://github.com/EPFL-ENAC/co2-calculator/blob/HEAD/.gitlab-ci.yml).
 
 ### Vulnerability scan
 
@@ -273,8 +276,8 @@ If the scan blocks a rollout, you have these options:
 | No fix exists, and you accept the risk | add the CVE ID to a `.trivyignore` file at the repository root |
 | You must deploy now | set `skip_vulnerability_scan: true`, and remove it after the fix |
 
-> Note: A `.trivyignore` file applies to a built image only. The job of a
-> reused image has no checkout, so its scan reports every finding.
+The scan reads `.trivyignore` and `trivy.yaml` from the repository root,
+for a built image and for a reused image.
 
 In use:
 [alicelandings](https://github.com/EPFL-ENAC/alicelandings/blob/HEAD/.github/workflows/deploy.yml),

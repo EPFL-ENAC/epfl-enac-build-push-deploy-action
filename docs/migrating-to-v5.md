@@ -12,7 +12,8 @@ of `@v5.0.0` on a caller. It also tells you how to keep the v4 behavior.
 | `reuse_unchanged_images` | `false` | `true` | An image whose build context did not change is re-tagged, not rebuilt. |
 
 A caller that already sets the two inputs sees no change. The root
-`action.yml` is removed. It never worked, and no repository used it.
+`action.yml` is removed. It never worked, and no EPFL-ENAC repository
+used it.
 
 ## Keep the v4 behavior
 
@@ -53,15 +54,23 @@ Make sure that these three points are correct for your repository:
   the image reports the commit that last changed its context.
 - The overlay must reference images by digest. enack8s-app-config and
   openshift-app-config do.
+- An unchanged chart keeps the version that it already has.
+- If no image and no chart changed, the workflow sends no dispatch. A full
+  re-run then deploys nothing. To deploy again, set
+  `reuse_unchanged_images: false` for one run.
 
-The first push on each branch rebuilds each image one time, to write the
-`enac.build.key` label. [Reusing unchanged images](deploy.md#reusing-unchanged-images)
-gives the rule and the run summary that shows each decision.
+Each image built since v3.6.0 already carries the `enac.build.key` label.
+Thus the first push with v5 can reuse an image.
+[Reusing unchanged images](deploy.md#reusing-unchanged-images) gives the
+rule and the run summary that shows each decision.
 
 ## Make sure that the upgrade works
 
 1. Push a branch with the name `ci-test/<name>` and the new `uses:` ref.
-2. Read the run summary. It shows `build` or `reuse` for each image.
-3. If the scan and the builds are green, merge the change.
+   A new branch has no image, so this run builds and scans each image.
+2. Push a second commit that changes one build context.
+3. Read the run summary. It shows `build` for that image and `reuse` for
+   the others.
+4. If the scans and the builds are green, merge the change.
 
 A branch with that name builds and scans, but it changes no overlay.

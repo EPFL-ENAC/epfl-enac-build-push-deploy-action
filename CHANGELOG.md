@@ -14,6 +14,7 @@ This section is the content of 5.0.0. Callers: read [Upgrading to v5](docs/migra
 - **Breaking**: `deploy.yml` runs the Trivy scan by default (`skip_vulnerability_scan` defaults to `false`). A HIGH or CRITICAL finding fails the build job, and nothing is deployed. The default was `true` since 3.0.4, but the README said that a push scans the image. To deploy without the scan, set `skip_vulnerability_scan: true`.
 - **Breaking**: `deploy.yml` reuses an unchanged image by default (`reuse_unchanged_images` defaults to `true`). An image whose build context and `build_key_paths` did not change since the last push on the branch is re-tagged, not rebuilt. It keeps the build args of the commit that built it. To rebuild on every push, set `reuse_unchanged_images: false`.
 - A reused image is scanned again on each push. `rescan_reused_images` was already `true` by default, but it had no effect without the scan.
+- The scan of a reused image reads `.trivyignore` and `trivy.yaml` from the repository, as the scan of a built image does. Before, that job had no checkout, so the scan ignored the two files.
 - `docs/architecture.md` described the 3.0 pipeline (a push job, the GitHub Actions cache). It now gives the reasons behind the current design and links to `docs/deploy.md` for the sequence of the jobs.
 
 ### Added

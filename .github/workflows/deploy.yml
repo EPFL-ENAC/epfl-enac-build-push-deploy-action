@@ -72,9 +72,7 @@ on:
           13s), so a CVE published since it was built still blocks the
           rollout exactly as a rebuild would. Set false only if a scheduled
           scan of the registry (registry-scan.yml) covers that project. No
-          effect when skip_vulnerability_scan is true. The job of a reused
-          image has no checkout, so a .trivyignore in the repository does not
-          apply to this scan.
+          effect when skip_vulnerability_scan is true.
       build_key_paths:
         required: false
         type: string
@@ -510,6 +508,18 @@ jobs:
         # the new sha tag at that digest, no build (see reuse_unchanged_images).
         # The copies below then run unchanged.
         run: crane tag "${{ matrix.ghcr_image }}@${{ matrix.reuse_digest }}" "${{ github.sha }}"
+
+      - name: Checkout the Trivy configuration
+        if: ${{ matrix.reuse && inputs.skip_vulnerability_scan == false && inputs.rescan_reused_images }}
+        # A reused image has no checkout. Fetch only the two files Trivy
+        # reads from the working directory, so a finding the caller ignores
+        # for a rebuild is ignored here too.
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .trivyignore
+            trivy.yaml
+          sparse-checkout-cone-mode: false
 
       - name: Scan the reused image with Trivy
         if: ${{ matrix.reuse && inputs.skip_vulnerability_scan == false && inputs.rescan_reused_images }}
