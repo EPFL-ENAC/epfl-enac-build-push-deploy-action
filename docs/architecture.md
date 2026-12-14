@@ -1,103 +1,36 @@
-# Workflow Architecture — v3
+# Architecture of deploy.yml
 
-## Problem Statement
+This page gives the reasons behind the design of `deploy.yml`. Read it
+before you change the workflow. The sequence of the jobs is in
+[How it works](deploy.md#how-it-works), and the payload that the Argo
+repositories receive is in [update-manifest](update-manifest.md).
 
-In v2, the `build-and-push` job was a single monolithic step. If a project needed to push the same image to two registries (e.g., ghcr.io and an on-prem registry) and update two different ArgoCD manifest repos, the entire workflow had to be duplicated — meaning **the same image was built twice**.
+## Goals
 
-### Goals
+- Build each image one time, for any number of registries.
+- Give each registry its own Argo repositories.
+- Keep a caller with only `org` and `repo` valid.
+- Keep the time from a push to the manifest update short.
 
-1. **Build once, push many** — each Docker image is built exactly once regardless of how many registries are targeted.
-2. **Multi-registry support** — push to N registries from a single workflow invocation.
-3. **Per-registry manifest updates** — each registry can be associated with its own ArgoCD manifest repositories.
-4. **Build caching** — cache Docker layers (including package manager installs) across runs.
-5. **Backward compatibility** — existing callers using v2 inputs continue to work without changes.
+## Decisions
 
----
+| Decision | Reason |
+| --- | --- |
+| ghcr.io is the source of truth. `crane copy` sends the same digest to the other registries. | A second build can give a different image. A copy gives the image that was scanned. |
+| The build job copies and tags its own image. There is no push job. | A job for each image and registry cost 6 to 13 s of runner start and logins for a copy of 1 to 7 s. |
+| The layer cache is a `<image>:buildcache` tag on ghcr (`type=registry`, `mode=max`). | The GitHub Actions cache has a limit of 10 GB for each repository and removes old entries. |
+| Trivy scans a docker archive that the build writes. | A pull of the image from ghcr cost 9 to 11 s for a 94 MB image. |
+| An unchanged image is re-tagged, not rebuilt. The key is a hash of the git tree of its context and of `build_key_paths`. | A push that changes one directory does not rebuild the others, and the overlay does not move for them. |
+| A reused image is scanned again. | A CVE that was published after the build must stop the deploy, as it does for a new build. |
+| `update-manifest` is one job for all the Argo repositories. | A dispatch is one `curl`. A second runner waited up to 38 s in the queue. |
+| crane and Trivy are installed from a pinned version with a checksum. | An apt repository or an action at `latest` runs code that can change each day, as root. |
+| The build job sets no `permissions`. | It takes those of the calling job. A fixed list with `id-token: write` fails each caller that does not grant it. |
 
-## Job Pipeline
+## Data between the jobs
 
-```
-define-matrix → build → push → update-manifest
-```
-
-### 1. `define-matrix`
-
-Computes three matrices from inputs:
-
-| Matrix | Dimensions | Purpose |
-|---|---|---|
-| `build_matrix` | build contexts | One entry per Dockerfile/context to build |
-| `push_matrix` | build contexts × registries | Cross-product: push each image to each registry |
-| `manifest_matrix` | argo repos × registries | One entry per (argo_repository, registry) pair |
-
-**Fallback logic:** When `registries` input is empty, the job constructs a single-element registries array from the legacy `registry`, `registry_path`, `registry_username`, and `argo_repository` inputs.
-
-### 2. `build`
-
-- Matrix: `build_matrix` (one job per build context)
-- Builds each Docker image locally (`load: true`, no push)
-- Runs Trivy vulnerability scan (unless `skip_vulnerability_scan` is true)
-- Writes all layers to GitHub Actions cache (`cache-to: type=gha,mode=max`)
-- **No registry login needed** — images are never pushed here
-
-### 3. `push`
-
-- Matrix: `push_matrix` (one job per build context × registry)
-- Logs into the target registry
-- Rebuilds from GHA cache (`cache-from: type=gha`) — near-instant since all layers are cached
-- Pushes to the target registry
-- Saves image metadata (name, digest, ref_name, registry) as a GitHub Actions artifact
-
-### 4. `update-manifest`
-
-- Matrix: `manifest_matrix` (one job per argo repository)
-- Downloads all image data artifacts from the push step
-- Filters images by the registry associated with this argo repository
-- Dispatches a `repository_dispatch` event to the argo manifest repo
-
----
-
-## Data Flow
-
-```
-                    ┌─────────────┐
-                    │define-matrix│
-                    └──────┬──────┘
-                           │
-              ┌────────────┼────────────┐
-              │ build_matrix│push_matrix │manifest_matrix
-              ▼            ▼            ▼
-        ┌───────┐    ┌──────────┐  ┌─────────────────┐
-        │ build │    │          │  │                 │
-        │ctx: . │    │          │  │                 │
-        │ctx: A │    │          │  │                 │
-        │ctx: B │    │          │  │                 │
-        └───┬───┘    │          │  │                 │
-            │        │          │  │                 │
-     GHA cache       │          │  │                 │
-     (layers)        │          │  │                 │
-            │        ▼          │  │                 │
-            │   ┌──────────┐   │  │                 │
-            └──►│   push   │   │  │                 │
-                │ctx:. →R1 │   │  │                 │
-                │ctx:. →R2 │   │  │                 │
-                │ctx:A →R1 │   │  │                 │
-                │ctx:A →R2 │   │  │                 │
-                └────┬─────┘   │  │                 │
-                     │         │  │                 │
-              artifacts        │  │                 │
-            (image metadata)   │  │                 │
-                     │         │  ▼                 │
-                     │    ┌────┴──────────────┐     │
-                     └───►│ update-manifest   │     │
-                          │ argo-repo-1 (R1)  │     │
-                          │ argo-repo-2 (R2)  │     │
-                          └───────────────────┘     │
-```
-
-### Image metadata artifact format
-
-Each push job produces a JSON file:
+`define-matrix` writes one entry for each build context. Each entry holds
+its registry targets, its build key and the reuse decision. Each build job
+then uploads one JSON file for each registry:
 
 ```json
 {
@@ -109,131 +42,24 @@ Each push job produces a JSON file:
 }
 ```
 
-The `update-manifest` job downloads all artifacts and filters by `registry` to get only the images relevant to its argo repository.
+`update-manifest` downloads the files. For each Argo repository, it sends
+the images of the registry that feeds that repository.
 
----
+## Registry credentials
 
-## Caching Strategy
-
-### Docker Layer Cache (GHA)
-
-```yaml
-cache-from: type=gha,scope=build-${{ matrix.name }}
-cache-to: type=gha,mode=max,scope=build-${{ matrix.name }}
-```
-
-- `mode=max` caches **all** layers, including intermediate build stages
-- This means package installs (`npm ci`, `pip install`, `uv sync`) are cached as Docker layers
-- The `build` job writes to cache; `push` jobs read from cache
-- Scoped per image name to avoid cache collisions between different images
-
-### Dockerfile-Level Cache Mounts (Optional)
-
-For even faster package installs, users can add BuildKit cache mounts in their Dockerfiles:
-
-```dockerfile
-# npm
-RUN --mount=type=cache,target=/root/.npm npm ci
-
-# uv
-RUN --mount=type=cache,target=/root/.cache/uv uv sync
-
-# pip
-RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements.txt
-```
-
-These cache mounts are preserved within the GHA cache layers (`mode=max`).
-
----
-
-## Registry Credentials
-
-| Registry type | Secret used | Condition |
-|---|---|---|
-| `ghcr.io` | `GITHUB_TOKEN` (automatic) | `matrix.registry == 'ghcr.io'` |
-| 1st non-ghcr | `registry_token` | `matrix.non_ghcr_index == 1` |
-| 2nd non-ghcr | `registry_token_2` | `matrix.non_ghcr_index == 2` |
-
-The `non_ghcr_index` is computed in `define-matrix` by `jq`, assigning a 1-based sequential index to non-ghcr registries in order.
-
----
-
-## Backward Compatibility
-
-All v2 inputs are preserved and work as before:
-
-| v2 Input | Behavior in v3 |
-|---|---|
-| `registry` | Used when `registries` is empty |
-| `registry_path` | Used when `registries` is empty |
-| `registry_username` | Used when `registries` is empty |
-| `argo_repository` | Used when `registries` is empty (becomes `argo_repositories` in the constructed registries array) |
-| `registry_token` | Still used for the first non-ghcr registry |
-
-When `registries` is empty, `define-matrix` constructs:
-
-```json
-[{
-  "registry": "<inputs.registry>",
-  "registry_path": "<inputs.registry_path>",
-  "registry_username": "<inputs.registry_username>",
-  "argo_repositories": <inputs.argo_repository>
-}]
-```
-
-This means **no changes are needed** for existing callers.
-
----
-
-## Usage Examples
-
-### Single registry (backward compatible)
-
-```yaml
-jobs:
-  deploy:
-    uses: EPFL-ENAC/epfl-enac-build-push-deploy-action/.github/workflows/deploy.yml@v3
-    secrets:
-      token: ${{ secrets.CD_TOKEN }}
-    with:
-      org: epfl-luts
-      repo: app-test
-```
-
-### Multi-registry
-
-```yaml
-jobs:
-  deploy:
-    uses: EPFL-ENAC/epfl-enac-build-push-deploy-action/.github/workflows/deploy.yml@v3
-    secrets:
-      token: ${{ secrets.CD_TOKEN }}
-      registry_token: ${{ secrets.CUSTOM_REGISTRY_TOKEN }}
-    with:
-      org: epfl-luts
-      repo: app-test
-      build_context: '["./backend", "./frontend"]'
-      registries: |
-        [
-          {
-            "registry": "ghcr.io",
-            "argo_repositories": ["EPFL-ENAC/enack8s-app-config"]
-          },
-          {
-            "registry": "registry.example.com",
-            "registry_path": "my-project",
-            "registry_username": "deploy-bot",
-            "argo_repositories": ["EPFL-ENAC/openshift-app-config"]
-          }
-        ]
-```
-
-This builds `backend` and `frontend` **once**, pushes both to ghcr.io and registry.example.com (4 push jobs), and triggers manifest updates on both `enack8s-app-config` (with ghcr.io images) and `openshift-app-config` (with registry.example.com images).
-
----
+| Registry | Secret |
+| --- | --- |
+| `ghcr.io` | `GITHUB_TOKEN`, automatic |
+| first registry that is not ghcr.io | `registry_token` |
+| second registry that is not ghcr.io | `registry_token_2` |
 
 ## Limits
 
-- Maximum 9 build contexts (unchanged from v2)
-- Maximum 2 non-ghcr registries (limited by secrets: `registry_token` and `registry_token_2`)
-- ghcr.io count is unlimited (uses `GITHUB_TOKEN`)
+- A maximum of 9 build contexts.
+- A maximum of 2 registries that are not ghcr.io, because there are two
+  secrets.
+- If `registries` is empty, the workflow builds one entry from `registry`,
+  `registry_path`, `registry_username` and `argo_repository`.
+
+To change the workflow, edit `.github/workflows/deploy.yml`, then run
+`make test`.

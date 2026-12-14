@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+This section is the content of 5.0.0. Callers: read [Upgrading to v5](docs/migrating-to-v5.md).
+
+### Changed
+
+- **Breaking**: `deploy.yml` runs the Trivy scan by default (`skip_vulnerability_scan` defaults to `false`). A HIGH or CRITICAL finding fails the build job, and nothing is deployed. The default was `true` since 3.0.4, but the README said that a push scans the image. To deploy without the scan, set `skip_vulnerability_scan: true`.
+- **Breaking**: `deploy.yml` reuses an unchanged image by default (`reuse_unchanged_images` defaults to `true`). An image whose build context and `build_key_paths` did not change since the last push on the branch is re-tagged, not rebuilt. It keeps the build args of the commit that built it. To rebuild on every push, set `reuse_unchanged_images: false`.
+- A reused image is scanned again on each push. `rescan_reused_images` was already `true` by default, but it had no effect without the scan.
+- `docs/architecture.md` described the 3.0 pipeline (a push job, the GitHub Actions cache). It now gives the reasons behind the current design and links to `docs/deploy.md` for the sequence of the jobs.
+
+### Added
+
+- `docs/migrating-to-v5.md`: what changes for a caller, how to keep the v4 behavior, how to prepare for the scan and for image reuse.
+- `docs/deploy.md`: a "Vulnerability scan" section. It lists the options for a rollout that the scan blocks.
+- `docs/deploy.md`: a caution for nested build contexts. The image name is the last path segment, and the manifest update skips a name that the overlay does not list.
+
+### Fixed
+
+- `example_workflow.yml` used `deploy.yml@v3`, a ref that does not exist. It now pins a release tag, and the README links to it.
+
+### Removed
+
+- The root `action.yml`, with `event.json` and the `make run` target. The file had no `using:` key and called a reusable workflow from a step, so it never worked. No EPFL-ENAC repository used it.
+
 ## [4.3.0] - 2026-12-09
 
 ### Added
