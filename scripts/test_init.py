@@ -57,6 +57,17 @@ class Render(unittest.TestCase):
         self.assertIn("      scan_ignore_unfixed: true", out)
         self.assertNotIn("chart_only", out)
 
+    def test_every_key_is_an_input_of_deploy_yml(self):
+        workflow = (HERE.parent / ".github/workflows/deploy.yml").read_text()
+        inputs = set(re.findall(r"^      ([a-z_]+):", workflow.split("    secrets:")[0], re.M))
+        cfg = init.Config(org="o", repo="r", contexts=["./a", "./b"], chart_path="./helm", chart_name="c",
+                          lfs=True, enac_lfs=True, submodules=True, ignore_unfixed=True)
+        chart = init.Config(org="o", repo="r", contexts=[], chart_path="./", chart_name="c")
+        for out in (init.render_deploy(cfg), init.render_deploy(chart)):
+            keys = set(re.findall(r"^      ([a-z_]+):", out.split("    with:")[1], re.M))
+            self.assertTrue(keys, out)
+            self.assertEqual(keys - inputs, set())
+
     def test_github_lfs_needs_no_token(self):
         out = init.render_deploy(init.Config(org="o", repo="r", lfs=True))
         self.assertIn("lfs: true", out)
@@ -91,6 +102,7 @@ class Detect(unittest.TestCase):
         tmp, root = repo({
             "frontend/Dockerfile": "FROM nginx\n", "frontend/package.json": "{}",
             "frontend/node_modules/x/package.json": "{}",
+            ".devcontainer/Dockerfile": "FROM ubuntu\n",
             "backend/Dockerfile": "FROM python\n", "backend/pyproject.toml": "", "backend/uv.lock": "",
             "helm/Chart.yaml": "apiVersion: v2\nname: my-app\n",
             ".lfsconfig": '[lfs]\n  url = "https://enac-it-git-lfs.epfl.ch/api/EPFL-ENAC/app-test"\n',
