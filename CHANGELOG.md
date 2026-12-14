@@ -9,7 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `scripts/init.py`, a setup script for a new caller. It reads the repository (Dockerfiles, Helm chart, Git LFS, dependency files), asks for the org and the branches, and writes `deploy.yml`, `registry-scan.yml` and `dependabot.yml`. It shows a diff and asks before it changes a file that exists. Run it with `uv run <raw URL of the script>`. `--yes --org <org>` runs it with no question. See the README quick start.
+- `deploy.yml` input `scan_ignore_unfixed` (default `false`). With `true`, the scan passes on a HIGH or CRITICAL finding that has no fixed version yet (Trivy `--ignore-unfixed`). It is for a caller that runs `registry-scan.yml`, which reports those findings as alerts. A caller without the input runs as before.
 - `deploy.yml` input `chart_only` (default `false`). With `true`, no image is built: the workflow publishes the chart of `helm_chart_path` and writes only the chart version into the overlays. It is for a repository that holds a chart and no `Dockerfile`. `org` and `repo` name the overlays to update, so such a repository can update the overlays of another app. A caller without `chart_only` runs as before. Same input as `build-push-deploy` 0.5.0 on GitLab.
+
 ## [5.0.0] - 2026-12-14
 
 Callers: read [Upgrading to v5](docs/migrating-to-v5.md).

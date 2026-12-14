@@ -15,8 +15,29 @@ digests. Works for EPFL-ENAC repositories and for other organizations'.
 
 ## Quick start
 
-A `Dockerfile` at the root of your repository, and this file as
-`.github/workflows/deploy.yml`:
+From the root of your repository, run the setup script. It needs
+[uv](https://docs.astral.sh/uv/getting-started/installation/), which gets
+Python and the two libraries of the script by itself:
+
+```bash
+uv run https://raw.githubusercontent.com/EPFL-ENAC/epfl-enac-build-push-deploy-action/v5.0.0/scripts/init.py
+```
+
+The script reads the repository (Dockerfiles, Helm chart, Git LFS,
+dependency files) and asks for your org and the branches that deploy. It
+then shows each file and writes it after you confirm:
+
+| File | What it does |
+| --- | --- |
+| `.github/workflows/deploy.yml` | builds, scans, pushes and deploys on every push |
+| `.github/workflows/registry-scan.yml` | scans the deployed images every week |
+| `.github/dependabot.yml` | opens weekly pull requests for updates, also for new releases of these workflows |
+
+It does not overwrite a file without a diff and a question. To run it with
+no question, add `--yes --org <org>`. `--help` lists the other flags.
+
+To write the file by hand: a `Dockerfile` at the root of your repository,
+and this file as `.github/workflows/deploy.yml`:
 
 ```yml
 # https://github.com/EPFL-ENAC/epfl-enac-build-push-deploy-action#readme
